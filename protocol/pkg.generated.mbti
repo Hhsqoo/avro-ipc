@@ -1,0 +1,61 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Hhsqoo/avro_ipc/protocol"
+
+import {
+  "Hhsqoo/avro_ipc/schema",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn parse_protocol(String) -> Protocol raise ProtocolError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProtocolError {
+  InvalidJson(String)
+  InvalidProtocol(String)
+  SchemaFailure(@schema.SchemaError)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Message {
+  name : String
+  doc : String?
+  request : Array[@schema.FieldSchema]
+  response : @schema.Schema
+  declared_errors : Array[@schema.Schema]
+  effective_errors : @schema.Schema
+  one_way : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Protocol {
+  name : String
+  ns : String?
+  fullname : String
+  doc : String?
+  types : Array[@schema.Schema]
+  type_registry : Map[String, @schema.Schema]
+  messages : Map[String, Message]
+  message_order : Array[String]
+  json_text : String
+  md5 : Bytes
+}
+pub fn Protocol::get_message(Self, String) -> Message?
+pub fn Protocol::md5_hex(Self) -> String
+pub fn Protocol::to_json_string(Self) -> String
+
+pub struct ProtocolCache {
+  by_hash : Map[String, Protocol]
+}
+pub fn ProtocolCache::contains(Self, Bytes) -> Bool
+pub fn ProtocolCache::get(Self, Bytes) -> Protocol?
+pub fn ProtocolCache::new() -> Self
+pub fn ProtocolCache::put(Self, Protocol) -> Unit
+pub fn ProtocolCache::put_with_hash(Self, Bytes, Protocol) -> Unit
+pub fn ProtocolCache::size(Self) -> Int32
+
+// Type aliases
+
+// Traits
