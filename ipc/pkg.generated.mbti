@@ -1,0 +1,93 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Hhsqoo/avro_ipc/ipc"
+
+import {
+  "Hhsqoo/avro_ipc/codec",
+  "Hhsqoo/avro_ipc/framing",
+  "Hhsqoo/avro_ipc/protocol",
+  "Hhsqoo/avro_ipc/schema",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn decode_call_request_from(@codec.Decoder, @protocol.Protocol, @protocol.Protocol) -> CallRequest raise IpcError
+
+pub fn decode_call_response_from(@codec.Decoder, @protocol.Protocol, @protocol.Protocol, @protocol.Message, @protocol.Message) -> CallResponse raise IpcError
+
+pub fn decode_handshake_request_from(@codec.Decoder) -> HandshakeRequest raise IpcError
+
+pub fn decode_handshake_response_from(@codec.Decoder) -> HandshakeResponse raise IpcError
+
+pub fn decode_meta_from(@codec.Decoder) -> Map[String, Bytes] raise IpcError
+
+pub fn encode_call_request_into(@codec.Encoder, @protocol.Protocol, CallRequest) -> Unit raise IpcError
+
+pub fn encode_call_response_into(@codec.Encoder, @protocol.Protocol, @protocol.Message, CallResponse) -> Unit raise IpcError
+
+pub fn encode_handshake_request_into(@codec.Encoder, HandshakeRequest) -> Unit raise IpcError
+
+pub fn encode_handshake_response_into(@codec.Encoder, HandshakeResponse) -> Unit raise IpcError
+
+pub fn encode_meta_into(@codec.Encoder, Map[String, Bytes]) -> Unit raise IpcError
+
+pub fn encode_system_error_response_into(@codec.Encoder, Map[String, Bytes], String) -> Unit raise IpcError
+
+pub fn handshake_request_schema() -> @schema.Schema
+
+pub fn handshake_response_schema() -> @schema.Schema
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror IpcError {
+  InvalidHashLength(Int32)
+  InvalidErrorFlag(Byte)
+  UnknownMessage(String)
+  HandshakeFailed(String)
+  FramingFailure(@framing.FramingError)
+  ProtocolFailure(@protocol.ProtocolError)
+  SchemaFailure(@schema.SchemaError)
+  CodecFailure(String)
+  HandlerError(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CallRequest {
+  meta : Map[String, Bytes]
+  message_name : String
+  params : Map[String, @schema.Datum]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CallResponse {
+  meta : Map[String, Bytes]
+  is_error : Bool
+  payload : @schema.Datum
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HandshakeMatch {
+  Both
+  Client
+  NoMatch
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HandshakeRequest {
+  client_hash : Bytes
+  client_protocol : String?
+  server_hash : Bytes
+  meta : Map[String, Bytes]?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HandshakeResponse {
+  match_status : HandshakeMatch
+  server_protocol : String?
+  server_hash : Bytes?
+  meta : Map[String, Bytes]?
+}
+
+// Type aliases
+
+// Traits
