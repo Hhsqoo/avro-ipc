@@ -52,6 +52,13 @@ pub(all) suberror IpcError {
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) enum CallOutcome {
+  Success(@schema.Datum)
+  AppError(Int32, @schema.Datum)
+  SystemError(String)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CallRequest {
   meta : Map[String, Bytes]
   message_name : String
@@ -63,6 +70,29 @@ pub(all) struct CallResponse {
   meta : Map[String, Bytes]
   is_error : Bool
   payload : @schema.Datum
+}
+
+pub struct ClientSession {
+  local_protocol : @protocol.Protocol
+  stateful : Bool
+  mut handshake_done : Bool
+  mut remote_protocol : @protocol.Protocol?
+  mut remote_hash : Bytes?
+  chunk_size : Int32
+}
+pub fn ClientSession::build_request_frame(Self, String, Map[String, @schema.Datum], meta? : Map[String, Bytes], include_client_protocol? : Bool) -> Bytes raise IpcError
+pub fn ClientSession::call_with(Self, String, Map[String, @schema.Datum], (Bytes) -> Bytes? raise IpcError, meta? : Map[String, Bytes]) -> CallResponse? raise IpcError
+pub fn ClientSession::is_handshake_done(Self) -> Bool
+pub fn ClientSession::is_stateful_one_way_ready(Self, String) -> Bool
+pub fn ClientSession::new(@protocol.Protocol, stateful? : Bool, chunk_size? : Int32) -> Self
+pub fn ClientSession::ping_with(Self, (Bytes) -> Bytes? raise IpcError) -> Unit raise IpcError
+pub fn ClientSession::process_response_frame(Self, String, Bytes) -> ClientStep raise IpcError
+pub fn ClientSession::remote_protocol(Self) -> @protocol.Protocol?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClientStep {
+  Completed(CallResponse?)
+  RetryWithProtocol
 }
 
 #derive(Eq, @debug.Debug)
@@ -87,6 +117,24 @@ pub(all) struct HandshakeResponse {
   server_hash : Bytes?
   meta : Map[String, Bytes]?
 }
+
+pub struct RpcServer {
+  local_protocol : @protocol.Protocol
+  remote_cache : @protocol.ProtocolCache
+  handlers : Map[String, (Map[String, @schema.Datum], Map[String, Bytes]) -> CallOutcome]
+}
+pub fn RpcServer::cache_remote_protocol(Self, @protocol.Protocol) -> Unit
+pub fn RpcServer::new(@protocol.Protocol) -> Self
+pub fn RpcServer::new_session(Self, stateful? : Bool, chunk_size? : Int32) -> ServerSession
+pub fn RpcServer::register(Self, String, (Map[String, @schema.Datum], Map[String, Bytes]) -> CallOutcome) -> Unit
+
+pub struct ServerSession {
+  server : RpcServer
+  stateful : Bool
+  mut established_remote : @protocol.Protocol?
+  chunk_size : Int32
+}
+pub fn ServerSession::handle_framed(Self, Bytes) -> Bytes? raise IpcError
 
 // Type aliases
 

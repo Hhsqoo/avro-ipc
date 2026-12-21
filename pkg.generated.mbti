@@ -1,0 +1,32 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Hhsqoo/avro_ipc"
+
+import {
+  "Hhsqoo/avro_ipc/framing",
+  "Hhsqoo/avro_ipc/ipc",
+  "Hhsqoo/avro_ipc/protocol",
+  "Hhsqoo/avro_ipc/schema",
+}
+
+// Values
+pub fn decode_frame(Bytes) -> Bytes raise @framing.FramingError
+
+pub fn encode_frame(Bytes) -> Bytes
+
+pub fn md5_string(String) -> Bytes
+
+pub fn new_client_session(@protocol.Protocol, stateful? : Bool, chunk_size? : Int32) -> @ipc.ClientSession
+
+pub fn new_server(@protocol.Protocol) -> @ipc.RpcServer
+
+pub fn parse_protocol(String) -> @protocol.Protocol raise @protocol.ProtocolError
+
+pub fn parse_schema(String) -> @schema.Schema raise @schema.SchemaError
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
