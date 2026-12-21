@@ -1,0 +1,107 @@
+///|
+pub struct AvroHttpClient {
+  url : String
+  session : @ipc.ClientSession
+}
+
+///|
+pub fn AvroHttpClient::new(
+  url : String,
+  local_protocol : @protocol.Protocol,
+  chunk_size~ : Int32 = 0,
+) -> AvroHttpClient {
+  {
+    url,
+    session: @ipc.ClientSession::new(
+      local_protocol,
+      stateful=false,
+      chunk_size~,
+    ),
+  }
+}
+
+///|
+pub fn AvroHttpClient::remote_protocol(
+  self : AvroHttpClient,
+) -> @protocol.Protocol? {
+  self.session.remote_protocol()
+}
+
+///|
+async fn post_avro_frame(
+  url : String,
+  frame : Bytes,
+) -> Bytes raise HttpTransportError {
+  let ct_key = @ahttp.CaseInsensitiveString("Content-Type")
+  let (resp, body) = @ahttp.post(
+    url,
+    frame,
+    headers=Map([
+      (ct_key, avro_content_type),
+      (
+        @ahttp.CaseInsensitiveString("Content-Length"),
+        frame.length().to_string(),
+      ),
+    ]),
+  ) catch {
+    err => raise TransportFailure(err.to_string())
+  }
+  if resp.code != 200 {
+    raise HttpStatus(resp.code, resp.reason)
+  }
+  body.binary()
+}
+
+///|
+pub async fn AvroHttpClient::call(
+  self : AvroHttpClient,
+  message_name : String,
+  params : Map[String, @schema.Datum],
+  meta~ : Map[String, Bytes] = Map([]),
+) -> @ipc.CallResponse? raise HttpTransportError {
+  let first_frame = self.session.build_request_frame(
+    message_name,
+    params,
+    meta~,
+    include_client_protocol=false,
+  ) catch {
+    e => raise IpcFailure(e)
+  }
+  let first_resp_bytes = post_avro_frame(self.url, first_frame)
+  let step = self.session.process_response_frame(message_name, first_resp_bytes) catch {
+    e => raise IpcFailure(e)
+  }
+  match step {
+    @ipc.ClientStep::Completed(r) => r
+    @ipc.ClientStep::RetryWithProtocol => {
+      let retry_frame = self.session.build_request_frame(
+        message_name,
+        params,
+        meta~,
+        include_client_protocol=true,
+      ) catch {
+        e => raise IpcFailure(e)
+      }
+      let retry_resp_bytes = post_avro_frame(self.url, retry_frame)
+      let step2 = self.session.process_response_frame(
+        message_name, retry_resp_bytes,
+      ) catch {
+        e => raise IpcFailure(e)
+      }
+      match step2 {
+        @ipc.ClientStep::Completed(r) => r
+        @ipc.ClientStep::RetryWithProtocol =>
+          raise IpcFailure(
+            @ipc.HandshakeFailed("server returned NONE after protocol resend"),
+          )
+      }
+    }
+  }
+}
+
+///|
+pub async fn AvroHttpClient::ping(
+  self : AvroHttpClient,
+) -> Unit raise HttpTransportError {
+  ignore(self.call("", Map([])))
+}
