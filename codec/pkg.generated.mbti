@@ -1,0 +1,69 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Hhsqoo/avro_ipc/codec"
+
+import {
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn bytes_to_hex(Bytes) -> String
+
+pub fn md5(Bytes) -> Bytes
+
+pub fn md5_string(String) -> Bytes
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror CodecError {
+  UnexpectedEof(String)
+  InvalidVarint(String)
+  NegativeLength(Int64)
+  InvalidBoolean(Byte)
+  InvalidUtf8(String)
+  TrailingBytes(Int32)
+  LengthOverflow(Int64)
+}
+
+// Types and methods
+pub struct Decoder {
+  data : Bytes
+  mut pos : Int32
+}
+pub fn Decoder::ensure_eof(Self) -> Unit raise CodecError
+pub fn Decoder::new(Bytes) -> Self
+pub fn Decoder::position(Self) -> Int32
+pub fn Decoder::read_bool(Self) -> Bool raise CodecError
+pub fn Decoder::read_byte(Self) -> Byte raise CodecError
+pub fn Decoder::read_bytes(Self) -> Bytes raise CodecError
+pub fn Decoder::read_double(Self) -> Double raise CodecError
+pub fn Decoder::read_fixed(Self, Int32) -> Bytes raise CodecError
+pub fn Decoder::read_float(Self) -> Float raise CodecError
+pub fn Decoder::read_int(Self) -> Int32 raise CodecError
+pub fn Decoder::read_long(Self) -> Int64 raise CodecError
+pub fn Decoder::read_null(Self) -> Unit
+pub fn Decoder::read_string(Self) -> String raise CodecError
+pub fn Decoder::remaining(Self) -> Int32
+pub fn Decoder::skip_bytes(Self, Int32) -> Unit raise CodecError
+
+pub struct Encoder {
+  buf : @buffer.Buffer
+}
+pub fn Encoder::length(Self) -> Int32
+pub fn Encoder::new(size_hint? : Int32) -> Self
+pub fn Encoder::to_bytes(Self) -> Bytes
+pub fn Encoder::write_bool(Self, Bool) -> Unit
+pub fn Encoder::write_byte(Self, Byte) -> Unit
+pub fn Encoder::write_bytes(Self, Bytes) -> Unit
+pub fn Encoder::write_double(Self, Double) -> Unit
+pub fn Encoder::write_fixed(Self, Bytes) -> Unit
+pub fn Encoder::write_float(Self, Float) -> Unit
+pub fn Encoder::write_int(Self, Int32) -> Unit
+pub fn Encoder::write_long(Self, Int64) -> Unit
+pub fn Encoder::write_null(Self) -> Unit
+pub fn Encoder::write_raw_bytes(Self, Bytes) -> Unit
+pub fn Encoder::write_string(Self, String) -> Unit
+
+// Type aliases
+
+// Traits
