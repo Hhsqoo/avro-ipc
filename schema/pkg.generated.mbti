@@ -12,6 +12,12 @@ pub fn decode_datum(Schema, Bytes, registry? : Map[String, Schema]) -> Datum rai
 
 pub fn decode_datum_from(@codec.Decoder, Schema, registry? : Map[String, Schema]) -> Datum raise SchemaError
 
+pub fn decode_resolved(Schema, Schema, Bytes, writer_registry? : Map[String, Schema], reader_registry? : Map[String, Schema]) -> Datum raise SchemaError
+
+pub fn decode_resolved_fields_from(@codec.Decoder, Array[FieldSchema], Array[FieldSchema], writer_registry? : Map[String, Schema], reader_registry? : Map[String, Schema]) -> Map[String, Datum] raise SchemaError
+
+pub fn decode_resolved_from(@codec.Decoder, Schema, Schema, writer_registry? : Map[String, Schema], reader_registry? : Map[String, Schema]) -> Datum raise SchemaError
+
 pub fn encode_datum(Schema, Datum, registry? : Map[String, Schema]) -> Bytes raise SchemaError
 
 pub fn encode_datum_into(@codec.Encoder, Schema, Datum, registry? : Map[String, Schema]) -> Unit raise SchemaError
@@ -33,6 +39,8 @@ pub fn parse_schema_with_registry(String) -> (Schema, Map[String, Schema]) raise
 pub fn resolve_ref(Schema, Map[String, Schema]) -> Schema raise SchemaError
 
 pub fn schema_to_json(Schema, Map[String, Bool], String?) -> @json.Json
+
+pub fn schemas_match(Schema, Schema, writer_registry? : Map[String, Schema], reader_registry? : Map[String, Schema]) -> Bool raise SchemaError
 
 pub fn skip_datum(@codec.Decoder, Schema, registry? : Map[String, Schema]) -> Unit raise SchemaError
 
