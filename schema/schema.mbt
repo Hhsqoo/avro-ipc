@@ -99,6 +99,27 @@ pub fn is_valid_avro_name(s : String) -> Bool {
 }
 
 ///|
+/// Validates a dot-separated Avro namespace (each segment must be a valid Avro name).
+pub fn is_valid_avro_namespace(ns : String) -> Bool {
+  if ns.length() == 0 {
+    return true
+  }
+  let mut start = 0
+  for i in 0..<ns.length() {
+    if ns[i] == '.' {
+      let seg = ns[start:i].to_owned()
+      if !is_valid_avro_name(seg) {
+        return false
+      }
+      start = i + 1
+    }
+  }
+  let last = ns[start:].to_owned()
+  is_valid_avro_name(last)
+}
+
+///|
+/// Splits a raw Avro name into (short_name, namespace, fullname) and validates all segments.
 pub fn split_fullname(
   raw_name : String,
   explicit_ns : String?,
@@ -119,6 +140,9 @@ pub fn split_fullname(
     if !is_valid_avro_name(short_name) {
       raise InvalidName("invalid short name: \{short_name}")
     }
+    if ns_part.length() > 0 && !is_valid_avro_namespace(ns_part) {
+      raise InvalidName("invalid namespace: \{ns_part}")
+    }
     let ns_opt : String? = if ns_part.length() == 0 {
       None
     } else {
@@ -134,7 +158,15 @@ pub fn split_fullname(
       raise InvalidName("invalid name: \{raw_name}")
     }
     let resolved_ns : String? = match explicit_ns {
-      Some(ns) => if ns.length() == 0 { None } else { Some(ns) }
+      Some(ns) =>
+        if ns.length() == 0 {
+          None
+        } else {
+          if !is_valid_avro_namespace(ns) {
+            raise InvalidName("invalid namespace: \{ns}")
+          }
+          Some(ns)
+        }
       None => enclosing_ns
     }
     let full = match resolved_ns {
@@ -375,8 +407,8 @@ fn parse_schema_inner(
           let size = match obj.get("size") {
             Some(Json::Number(n, ..)) => {
               let i = n.to_int()
-              if i < 0 || i.to_double() != n {
-                raise InvalidSchema("fixed size must be a non-negative integer")
+              if i <= 0 || i.to_double() != n {
+                raise InvalidSchema("fixed size must be a positive integer")
               }
               i
             }

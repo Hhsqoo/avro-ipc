@@ -1,4 +1,5 @@
 ///|
+/// Errors produced during Avro 4-byte big-endian message framing.
 #derive(Eq, Debug)
 pub(all) suberror FramingError {
   InvalidChunkSize(Int32)
@@ -26,6 +27,7 @@ fn read_i32_be(data : Bytes, offset : Int32) -> Int32 {
 }
 
 ///|
+/// Encodes a payload as a single length-prefixed Avro frame terminated by a zero-length buffer.
 pub fn encode_frame(payload : Bytes) -> Bytes {
   let buf = Buffer(capacity=payload.length() + 8)
   if payload.length() > 0 {
@@ -37,6 +39,7 @@ pub fn encode_frame(payload : Bytes) -> Bytes {
 }
 
 ///|
+/// Encodes a payload split across multiple buffers of at most max_chunk_size bytes each.
 pub fn encode_frame_chunked(
   payload : Bytes,
   max_chunk_size : Int32,
@@ -108,6 +111,7 @@ pub fn decode_frame_from(
 }
 
 ///|
+/// Decodes a complete framed Avro message and rejects truncation, negative lengths, or trailing data.
 pub fn decode_frame(data : Bytes) -> Bytes raise FramingError {
   let (payload, end_pos) = decode_frame_from(data, 0)
   if end_pos != data.length() {

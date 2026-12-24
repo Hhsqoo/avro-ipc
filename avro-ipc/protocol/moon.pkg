@@ -1,5 +1,0 @@
-import {
-  "Hhsqoo/avro_ipc/codec",
-  "Hhsqoo/avro_ipc/schema",
-  "moonbitlang/core/json",
-}

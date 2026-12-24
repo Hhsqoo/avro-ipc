@@ -1,6 +1,0 @@
-import {
-  "Hhsqoo/avro_ipc/codec",
-  "Hhsqoo/avro_ipc/schema",
-  "Hhsqoo/avro_ipc/protocol",
-  "Hhsqoo/avro_ipc/framing",
-}

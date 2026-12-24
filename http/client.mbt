@@ -1,4 +1,5 @@
 ///|
+/// Stateless HTTP POST (Content-Type: avro/binary) Avro RPC client with automatic handshake negotiation.
 pub struct AvroHttpClient {
   url : String
   session : @ipc.ClientSession
@@ -53,6 +54,7 @@ async fn post_avro_frame(
 }
 
 ///|
+/// Invokes a remote Avro RPC message over HTTP POST, retrying once on NONE handshake.
 pub async fn AvroHttpClient::call(
   self : AvroHttpClient,
   message_name : String,

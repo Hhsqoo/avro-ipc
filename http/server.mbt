@@ -1,4 +1,5 @@
 ///|
+/// Errors produced by the Avro HTTP transport client or server.
 #derive(Eq, Debug)
 pub(all) suberror HttpTransportError {
   HttpStatus(Int32, String)
@@ -10,6 +11,7 @@ pub(all) suberror HttpTransportError {
 pub let avro_content_type : String = "avro/binary"
 
 ///|
+/// Stateless HTTP POST (Content-Type: avro/binary) Avro RPC server.
 pub struct AvroHttpServer {
   rpc_server : @ipc.RpcServer
   http_server : @ahttp.Server
@@ -17,6 +19,7 @@ pub struct AvroHttpServer {
 }
 
 ///|
+/// Binds an AvroHttpServer to the given host:port address.
 pub async fn AvroHttpServer::bind(
   addr : String,
   rpc_server : @ipc.RpcServer,

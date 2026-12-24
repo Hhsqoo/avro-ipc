@@ -213,3 +213,76 @@ test "enum resolution with default fallback and union resolution" {
     is Err(@schema.ResolutionError(_)),
   )
 }
+
+///|
+test "schema resolution with complex defaults, type aliases, and union-to-union" {
+  let writer = @schema.parse_schema(
+    (
+      #|{
+      #|  "type": "record",
+      #|  "name": "OldPacket",
+      #|  "fields": [
+      #|    {"name": "payload", "type": ["null", "int", "string"]}
+      #|  ]
+      #|}
+    ),
+  )
+  let reader = @schema.parse_schema(
+    (
+      #|{
+      #|  "type": "record",
+      #|  "name": "NewPacket",
+      #|  "aliases": ["OldPacket"],
+      #|  "fields": [
+      #|    {"name": "payload", "type": ["bytes", "long", "null"]},
+      #|    {"name": "tags", "type": {"type": "array", "items": "string"}, "default": ["a", "b"]},
+      #|    {"name": "attrs", "type": {"type": "map", "values": "int"}, "default": {"k": 7}},
+      #|    {"name": "sig", "type": {"type": "fixed", "name": "Sig4", "size": 4}, "default": "ABCD"},
+      #|    {"name": "state", "type": {"type": "enum", "name": "State", "symbols": ["INIT", "RUN"]}, "default": "INIT"},
+      #|    {"name": "opt", "type": ["string", "null"], "default": "fallback"},
+      #|    {"name": "nested", "type": {"type": "record", "name": "Meta", "fields": [{"name": "v", "type": "int"}]}, "default": {"v": 3}}
+      #|  ]
+      #|}
+    ),
+  )
+  // Writer sends union branch 1 (int 12) -> Reader union branch 1 (long 12L)
+  let bytes = @schema.encode_datum(
+    writer,
+    @schema.Datum::Record({
+      "payload": @schema.Datum::Union(1, @schema.Datum::Int(12)),
+    }),
+  )
+  let resolved = @schema.decode_resolved(writer, reader, bytes)
+  assert_eq(
+    resolved,
+    @schema.Datum::Record({
+      "payload": @schema.Datum::Union(1, @schema.Datum::Long(12L)),
+      "tags": @schema.Datum::Array([
+        @schema.Datum::String("a"),
+        @schema.Datum::String("b"),
+      ]),
+      "attrs": @schema.Datum::Map({ "k": @schema.Datum::Int(7) }),
+      "sig": @schema.Datum::Fixed(b"ABCD"),
+      "state": @schema.Datum::Enum("INIT"),
+      "opt": @schema.Datum::Union(0, @schema.Datum::String("fallback")),
+      "nested": @schema.Datum::Record({ "v": @schema.Datum::Int(3) }),
+    }),
+  )
+  // Incompatible primitive types (boolean -> int) must fail
+  let b_bool = @schema.encode_datum(
+    @schema.Schema::Boolean,
+    @schema.Datum::Boolean(true),
+  )
+  assert_true(
+    (Ok(
+      @schema.decode_resolved(
+        @schema.Schema::Boolean,
+        @schema.Schema::Int,
+        b_bool,
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(@schema.ResolutionError(_)),
+  )
+}

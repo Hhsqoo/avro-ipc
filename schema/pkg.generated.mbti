@@ -26,6 +26,8 @@ pub fn field_to_json(FieldSchema, Map[String, Bool], String?) -> @json.Json
 
 pub fn is_valid_avro_name(String) -> Bool
 
+pub fn is_valid_avro_namespace(String) -> Bool
+
 pub fn json_default_to_datum(Schema, @json.Json, registry? : Map[String, Schema]) -> Datum raise SchemaError
 
 pub fn parse_record_fields(Array[@json.Json], String?, Map[String, Schema], Map[String, Bool]) -> Array[FieldSchema] raise SchemaError

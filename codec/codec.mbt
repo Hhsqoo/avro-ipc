@@ -1,4 +1,5 @@
 ///|
+/// Errors produced during Avro binary primitive encoding or decoding.
 #derive(Eq, Debug)
 pub(all) suberror CodecError {
   UnexpectedEof(String)
@@ -11,6 +12,7 @@ pub(all) suberror CodecError {
 }
 
 ///|
+/// Streaming binary encoder for Avro primitive types.
 pub struct Encoder {
   buf : Buffer
 }
@@ -109,6 +111,7 @@ pub fn Encoder::write_fixed(self : Encoder, v : Bytes) -> Unit {
 }
 
 ///|
+/// Bounds-checked binary decoder for Avro primitive types.
 pub struct Decoder {
   data : Bytes
   mut pos : Int32

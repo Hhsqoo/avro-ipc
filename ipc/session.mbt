@@ -12,7 +12,10 @@ pub struct RpcServer {
   remote_cache : @protocol.ProtocolCache
   handlers : Map[
     String,
-    (Map[String, @schema.Datum], Map[String, Bytes]) -> CallOutcome,
+    (Map[String, @schema.Datum], Map[String, Bytes]) -> (
+      CallOutcome,
+      Map[String, Bytes],
+    ),
   ]
 }
 
@@ -24,10 +27,26 @@ pub fn RpcServer::new(local_protocol : @protocol.Protocol) -> RpcServer {
 }
 
 ///|
+/// Registers a message handler returning a CallOutcome (with empty response metadata).
 pub fn RpcServer::register(
   self : RpcServer,
   message_name : String,
   handler : (Map[String, @schema.Datum], Map[String, Bytes]) -> CallOutcome,
+) -> Unit {
+  self.handlers[message_name] = (params, req_meta) => {
+    (handler(params, req_meta), Map([]))
+  }
+}
+
+///|
+/// Registers a message handler returning both a CallOutcome and custom response metadata.
+pub fn RpcServer::register_with_meta(
+  self : RpcServer,
+  message_name : String,
+  handler : (Map[String, @schema.Datum], Map[String, Bytes]) -> (
+    CallOutcome,
+    Map[String, Bytes],
+  ),
 ) -> Unit {
   self.handlers[message_name] = handler
 }
@@ -101,14 +120,14 @@ fn dispatch_call(
             true
           }
         Some(handler) => {
-          let outcome = handler(req.params, req.meta)
+          let (outcome, resp_meta) = handler(req.params, req.meta)
           if msg.one_way {
             return false
           }
           match outcome {
             Success(datum) =>
               encode_call_response_into(resp_enc, server.local_protocol, msg, {
-                meta: Map([]),
+                meta: resp_meta,
                 is_error: false,
                 payload: datum,
               })
@@ -117,7 +136,7 @@ fn dispatch_call(
                 declared_idx >= msg.declared_errors.length() {
                 encode_system_error_response_into(
                   resp_enc,
-                  Map([]),
+                  resp_meta,
                   "declared error index \{declared_idx} out of bounds",
                 )
               } else {
@@ -126,14 +145,14 @@ fn dispatch_call(
                   server.local_protocol,
                   msg,
                   {
-                    meta: Map([]),
+                    meta: resp_meta,
                     is_error: true,
                     payload: @schema.Datum::Union(declared_idx + 1, err_datum),
                   },
                 )
               }
             SystemError(text) =>
-              encode_system_error_response_into(resp_enc, Map([]), text)
+              encode_system_error_response_into(resp_enc, resp_meta, text)
           }
           true
         }
@@ -381,6 +400,19 @@ pub fn ClientSession::process_response_frame(
   let expects_handshake = !self.stateful || !self.handshake_done
   if expects_handshake {
     let hs_resp = decode_handshake_response_from(dec)
+    match hs_resp.server_hash {
+      Some(sh) => if sh.length() != 16 { raise InvalidHashLength(sh.length()) }
+      None => ()
+    }
+    if hs_resp.match_status == HandshakeMatch::Client {
+      match (hs_resp.server_protocol, hs_resp.server_hash) {
+        (Some(_), Some(_)) => ()
+        _ =>
+          raise HandshakeFailed(
+            "CLIENT handshake response must include both serverProtocol and serverHash",
+          )
+      }
+    }
     match (hs_resp.server_protocol, hs_resp.server_hash) {
       (Some(sp_text), Some(sh)) => {
         let parsed = @protocol.parse_protocol(sp_text) catch {

@@ -164,3 +164,143 @@ test "negative datum and schema validation" {
     is Err(@schema.DecodeError(_)),
   )
 }
+
+///|
+test "strict schema identifier, namespace, fixed size, enum, record, and union checks" {
+  // Invalid Avro identifier (starts with digit or contains hyphen)
+  assert_true(
+    (Ok(
+      @schema.parse_schema(
+        "{\"type\":\"record\",\"name\":\"1Bad\",\"fields\":[]}",
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(@schema.InvalidName(_)),
+  )
+  assert_true(
+    (Ok(
+      @schema.parse_schema(
+        "{\"type\":\"record\",\"name\":\"bad-name\",\"fields\":[]}",
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(@schema.InvalidName(_)),
+  )
+  // Invalid namespace segments
+  assert_true(
+    (Ok(
+      @schema.parse_schema(
+        "{\"type\":\"record\",\"name\":\"Good\",\"namespace\":\"org.1bad\",\"fields\":[]}",
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(@schema.InvalidName(_)),
+  )
+  assert_true(
+    (Ok(
+      @schema.parse_schema(
+        "{\"type\":\"record\",\"name\":\"a..b.Good\",\"fields\":[]}",
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(@schema.InvalidName(_)),
+  )
+  // Fixed size <= 0 rejected
+  assert_true(
+    (Ok(
+      @schema.parse_schema("{\"type\":\"fixed\",\"name\":\"Zero\",\"size\":0}"),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(@schema.InvalidSchema(_)),
+  )
+  assert_true(
+    (Ok(
+      @schema.parse_schema("{\"type\":\"fixed\",\"name\":\"Neg\",\"size\":-4}"),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(@schema.InvalidSchema(_)),
+  )
+  // Empty enum symbols & duplicate enum symbols rejected
+  assert_true(
+    (Ok(
+      @schema.parse_schema(
+        "{\"type\":\"enum\",\"name\":\"Empty\",\"symbols\":[]}",
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(@schema.InvalidSchema(_)),
+  )
+  assert_true(
+    (Ok(
+      @schema.parse_schema(
+        "{\"type\":\"enum\",\"name\":\"Dup\",\"symbols\":[\"A\",\"A\"]}",
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(@schema.InvalidSchema(_)),
+  )
+  // Duplicate record field name rejected
+  assert_true(
+    (Ok(
+      @schema.parse_schema(
+        "{\"type\":\"record\",\"name\":\"R\",\"fields\":[{\"name\":\"x\",\"type\":\"int\"},{\"name\":\"x\",\"type\":\"string\"}]}",
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(@schema.DuplicateName(_)),
+  )
+  // Duplicate named type in union rejected
+  assert_true(
+    (Ok(
+      @schema.parse_schema(
+        "[{\"type\":\"fixed\",\"name\":\"F\",\"size\":4}, \"F\"]",
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(@schema.InvalidSchema(_)),
+  )
+  // Negative array block count with mismatched byte-size rejected
+  let bad_arr = @codec.Encoder::new()
+  bad_arr.write_long(-1L)
+  bad_arr.write_long(3L) // claims 3 bytes, but int(1) is 1 byte + 2 extra
+  bad_arr.write_int(1)
+  bad_arr.write_byte(b'\x00')
+  bad_arr.write_byte(b'\x00')
+  bad_arr.write_long(0L)
+  assert_true(
+    (Ok(
+      @schema.decode_datum(
+        @schema.Schema::Array(@schema.Schema::Int),
+        bad_arr.to_bytes(),
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(@schema.DecodeError(_)),
+  )
+  // Negative map block count with out-of-bounds byte-size rejected
+  let bad_map = @codec.Encoder::new()
+  bad_map.write_long(-1L)
+  bad_map.write_long(999L)
+  assert_true(
+    (Ok(
+      @schema.decode_datum(
+        @schema.Schema::Map(@schema.Schema::Int),
+        bad_map.to_bytes(),
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(@schema.DecodeError(_)),
+  )
+}

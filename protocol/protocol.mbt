@@ -1,4 +1,5 @@
 ///|
+/// Errors produced while parsing or validating an Avro .avpr protocol declaration.
 #derive(Eq, Debug)
 pub(all) suberror ProtocolError {
   InvalidJson(String)
@@ -19,6 +20,7 @@ pub(all) struct Message {
 }
 
 ///|
+/// Parsed Apache Avro .avpr protocol with canonical JSON representation and 16-byte MD5 hash.
 #derive(Eq, Debug)
 pub(all) struct Protocol {
   name : String
@@ -131,6 +133,7 @@ fn render_protocol_json(
 }
 
 ///|
+/// Parses and validates an Apache Avro 1.12.0 .avpr JSON protocol declaration.
 pub fn parse_protocol(text : String) -> Protocol raise ProtocolError {
   let parsed = @json.parse(text) catch {
     _ => raise InvalidJson("invalid JSON in protocol declaration")
@@ -288,6 +291,7 @@ pub fn parse_protocol(text : String) -> Protocol raise ProtocolError {
 }
 
 ///|
+/// Hash-indexed cache mapping 16-byte MD5 protocol hashes to parsed Protocol values.
 pub struct ProtocolCache {
   by_hash : Map[String, Protocol]
 }

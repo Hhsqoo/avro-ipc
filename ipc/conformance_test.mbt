@@ -239,3 +239,120 @@ test "stateless ping ignores trailing parameters and negative framing/hash check
     is Err(@ipc.InvalidHashLength(5)),
   )
 }
+
+///|
+test "bounded NONE handshake retry prevents infinite loop and validates malformed CLIENT response" {
+  let proto = @protocol.parse_protocol(
+    (
+      #|{"protocol": "Guard", "messages": {"ping": {"request": [], "response": "string"}}}
+    ),
+  )
+  // Malicious/broken server that always replies NONE
+  let none_enc = @codec.Encoder::new()
+  @ipc.encode_handshake_response_into(none_enc, {
+    match_status: @ipc.HandshakeMatch::NoMatch,
+    server_protocol: None,
+    server_hash: None,
+    meta: None,
+  })
+  let always_none_frame = @framing.encode_frame(none_enc.to_bytes())
+  let cli = @ipc.ClientSession::new(proto, stateful=false)
+  let mut attempts = 0
+  let res = Ok(
+    cli.call_with("ping", Map([]), _req => {
+      attempts += 1
+      Some(always_none_frame)
+    }),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(attempts, 2)
+  assert_true(res is Err(@ipc.HandshakeFailed(_)))
+
+  // Malformed CLIENT response missing serverProtocol must be rejected
+  let bad_client_enc = @codec.Encoder::new()
+  @ipc.encode_handshake_response_into(bad_client_enc, {
+    match_status: @ipc.HandshakeMatch::Client,
+    server_protocol: None,
+    server_hash: Some(proto.md5),
+    meta: None,
+  })
+  let bad_frame = @framing.encode_frame(bad_client_enc.to_bytes())
+  let cli2 = @ipc.ClientSession::new(proto, stateful=false)
+  assert_true(
+    (Ok(cli2.process_response_frame("ping", bad_frame)) catch { e => Err(e) })
+    is Err(@ipc.HandshakeFailed(_)),
+  )
+
+  // Invalid server_hash length in HandshakeResponse encoding rejected
+  let bad_hash_enc = @codec.Encoder::new()
+  assert_true(
+    (Ok(
+      @ipc.encode_handshake_response_into(bad_hash_enc, {
+        match_status: @ipc.HandshakeMatch::Client,
+        server_protocol: Some(proto.to_json_string()),
+        server_hash: Some(b"12345"),
+        meta: None,
+      }),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(@ipc.InvalidHashLength(5)),
+  )
+}
+
+///|
+test "request and response metadata passthrough in stateless and stateful sessions" {
+  let proto = @protocol.parse_protocol(
+    (
+      #|{"protocol": "MetaSvc", "messages": {"echo": {"request": [{"name": "x", "type": "string"}], "response": "string"}}}
+    ),
+  )
+  let server = @ipc.RpcServer::new(proto)
+  server.register_with_meta("echo", (params, req_meta) => {
+    let trace = req_meta.get("trace-id").unwrap_or(b"none")
+    (
+      @ipc.CallOutcome::Success(params.get("x").unwrap()),
+      { "echo-trace": trace, "srv": b"ok" },
+    )
+  })
+  for stateful in [false, true] {
+    let srv = server.new_session(stateful~)
+    let cli = @ipc.ClientSession::new(proto, stateful~)
+    for seq in [b"t1", b"t2"] {
+      let resp = cli
+        .call_with(
+          "echo",
+          { "x": @schema.Datum::String("hi") },
+          req => srv.handle_framed(req),
+          meta={ "trace-id": seq },
+        )
+        .unwrap()
+      assert_eq(resp.is_error, false)
+      assert_eq(resp.payload, @schema.Datum::String("hi"))
+      assert_eq(resp.meta.get("echo-trace"), Some(seq))
+      assert_eq(resp.meta.get("srv"), Some(b"ok"))
+    }
+  }
+}
+
+///|
+test "out-of-bounds error union index in call response is rejected" {
+  let proto = @protocol.parse_protocol(
+    (
+      #|{"protocol": "ErrIdx", "messages": {"op": {"request": [], "response": "null"}}}
+    ),
+  )
+  let msg = proto.get_message("op").unwrap()
+  let bad = @codec.Encoder::new()
+  @ipc.encode_meta_into(bad, Map([]))
+  bad.write_bool(true)
+  bad.write_long(3L) // effective_errors only has index 0 ("string")
+  let dec = @codec.Decoder::new(bad.to_bytes())
+  assert_true(
+    (Ok(@ipc.decode_call_response_from(dec, proto, proto, msg, msg)) catch {
+      e => Err(e)
+    })
+    is Err(@ipc.SchemaFailure(@schema.DecodeError(_))),
+  )
+}
