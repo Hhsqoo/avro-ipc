@@ -1,0 +1,5 @@
+import {
+  "Hhsqoo/avro_ipc/codec",
+  "moonbitlang/core/json",
+  "moonbitlang/core/encoding/utf8",
+}
