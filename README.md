@@ -78,8 +78,16 @@ moon run demo --target native
 - Includes an Object Container File (OCF) test reader verifying the official Apache Avro RPC interoperability vectors (`simple.avpr` with `hello/world`, `echo/foo`, and `add/onePlusOne` request/response `.avro` fixtures) without altering expectations.
 - Verified bi-directionally over HTTP against Apache Avro's official Python `avro.tool` (`rpcreceive` and `rpcsend`) including multi-buffer framing and `NONE` -> protocol-resend handshake negotiation.
 
-## Upstream Reference & License
+## Upstream Reference, Attribution & License
 
-Implemented against the [Apache Avro 1.12.0 Specification](https://avro.apache.org/docs/1.12.0/specification/) and verified using test vectors and reference behavior from [apache/avro](https://github.com/apache/avro) (Apache License 2.0).
+Implemented against the [Apache Avro 1.12.0 Specification](https://avro.apache.org/docs/1.12.0/specification/).
+
+This repository includes and adapts official test schemas and RPC interoperability fixtures from [Apache Avro](https://github.com/apache/avro) (`share/test/schemas/simple.avpr` and `share/test/interop/rpc/{hello,echo,add}/*/request.avro|response.avro` in `ipc/interop_test.mbt`, `protocol/protocol_test.mbt`, and `demo/main.mbt`):
+
+> Apache Avro  
+> Copyright 2010-2025 The Apache Software Foundation  
+> This product includes software developed at The Apache Software Foundation (https://www.apache.org/).
+
+See [NOTICE](NOTICE) for the full upstream Apache Avro attribution notice required by Section 4(d) of the Apache License, Version 2.0.
 
 Licensed under the [Apache License, Version 2.0](LICENSE).

@@ -1,3 +1,15 @@
+// Copyright 2026 Hhsqoo
+//
+// Contains a test protocol definition adapted from Apache Avro's
+// `share/test/schemas/simple.avpr` (https://github.com/apache/avro):
+//
+//   Apache Avro
+//   Copyright 2010-2025 The Apache Software Foundation
+//   This product includes software developed at
+//   The Apache Software Foundation (https://www.apache.org/).
+//
+// Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
+
 ///|
 let sample_simple_avpr : String =
   #|{

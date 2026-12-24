@@ -1,3 +1,17 @@
+// Copyright 2026 Hhsqoo
+//
+// Portions of this file redistribute official Apache Avro test fixtures from
+// https://github.com/apache/avro (`share/test/schemas/simple.avpr` and
+// `share/test/interop/rpc/{hello,echo,add}/*/request.avro|response.avro`),
+// embedded as MoonBit string and byte literals for interoperability testing:
+//
+//   Apache Avro
+//   Copyright 2010-2025 The Apache Software Foundation
+//   This product includes software developed at
+//   The Apache Software Foundation (https://www.apache.org/).
+//
+// Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
+
 ///|
 let upstream_simple_avpr : String =
   #|{"namespace": "org.apache.avro.test",
