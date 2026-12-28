@@ -5,3 +5,7 @@ import {
   "Hhsqoo/avro_ipc/framing",
   "Hhsqoo/avro_ipc/ipc",
 }
+
+import {
+  "moonbitlang/core/encoding/utf8",
+} for "test"
