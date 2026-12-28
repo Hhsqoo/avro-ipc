@@ -1,5 +1,8 @@
 ///|
-/// Errors produced by the Avro HTTP transport client or server.
+pub let avro_content_type : String = "avro/binary"
+
+///|
+/// Errors raised by the Avro HTTP RPC transport.
 #derive(Eq, Debug)
 pub(all) suberror HttpTransportError {
   HttpStatus(Int32, String)
@@ -8,26 +11,25 @@ pub(all) suberror HttpTransportError {
 }
 
 ///|
-pub let avro_content_type : String = "avro/binary"
-
-///|
-/// Stateless HTTP POST (Content-Type: avro/binary) Avro RPC server.
+/// Apache Avro 1.12.0 stateless HTTP RPC server backed by moonbitlang/async/http.
 pub struct AvroHttpServer {
   rpc_server : @ipc.RpcServer
   http_server : @ahttp.Server
   chunk_size : Int32
+  limits : @framing.FrameLimits
 }
 
 ///|
-/// Binds an AvroHttpServer to the given host:port address.
+/// Binds an Avro HTTP RPC server on addr (e.g. "127.0.0.1:0").
 pub async fn AvroHttpServer::bind(
   addr : String,
   rpc_server : @ipc.RpcServer,
   chunk_size~ : Int32 = 0,
+  limits~ : @framing.FrameLimits = @framing.FrameLimits::default(),
 ) -> AvroHttpServer {
-  let parsed_addr = @socket.Addr::parse(addr)
-  let http_server = @ahttp.Server(parsed_addr, reuse_addr=true)
-  { rpc_server, http_server, chunk_size, }
+  let parsed = @socket.Addr::parse(addr)
+  let http_server = @ahttp.Server::Server(parsed, reuse_addr=true)
+  { rpc_server, http_server, chunk_size, limits, }
 }
 
 ///|
@@ -42,57 +44,57 @@ pub fn AvroHttpServer::close(self : AvroHttpServer) -> Unit {
 
 ///|
 pub async fn AvroHttpServer::serve_forever(self : AvroHttpServer) -> Unit {
-  let ct_key = @ahttp.CaseInsensitiveString("Content-Type")
+  let rpc_server = self.rpc_server
+  let chunk_size = self.chunk_size
+  let limits = self.limits
   self.http_server.run_forever((req, body, conn) => {
-    if req.meth != @ahttp.RequestMethod::Post {
-      conn.send_response(
-        405,
-        "Method Not Allowed",
-        extra_headers=Map([(ct_key, "text/plain")]),
-      )
-      conn.write("Avro HTTP transport requires POST")
-      conn.end_response()
-      return
-    }
-    let raw_req = body.read_all().binary()
-    let session = self.rpc_server.new_session(
-      stateful=false,
-      chunk_size=self.chunk_size,
-    )
-    let handled = Ok(session.handle_framed(raw_req)) catch { e => Err(e) }
-    match handled {
-      Ok(Some(resp_bytes)) => {
-        // Avro 1.12.0 spec: both normal and error Avro responses MUST use HTTP 200 OK
-        // with Content-Type: avro/binary.
-        conn.send_response(
-          200,
-          "OK",
-          extra_headers=Map([
-            (ct_key, avro_content_type),
-            (
-              @ahttp.CaseInsensitiveString("Content-Length"),
-              resp_bytes.length().to_string(),
-            ),
-          ]),
+    match req.meth {
+      @ahttp.Post => {
+        let req_bytes = body.read_all().binary()
+        if req_bytes.length() > limits.max_frame_bytes + 65536 {
+          conn.send_response(413, "Payload Too Large", extra_headers={
+            "Content-Type": "text/plain",
+          })
+          conn.write("Avro HTTP request exceeds configured FrameLimits")
+          conn.end_response()
+          return
+        }
+        let session = rpc_server.new_session(
+          stateful=false,
+          chunk_size~,
+          frame_limits=Some(limits),
         )
-        conn.write(resp_bytes)
-        conn.end_response()
+        let resp_res = Ok(session.handle_framed(req_bytes)) catch {
+          e => Err(e)
+        }
+        match resp_res {
+          Ok(Some(resp_frame)) => {
+            conn.send_response(200, "OK", extra_headers={
+              "Content-Type": avro_content_type,
+            })
+            conn.write(resp_frame)
+            conn.end_response()
+          }
+          Ok(None) => {
+            conn.send_response(200, "OK", extra_headers={
+              "Content-Type": avro_content_type,
+            })
+            conn.end_response()
+          }
+          Err(_) => {
+            conn.send_response(400, "Bad Request", extra_headers={
+              "Content-Type": "text/plain",
+            })
+            conn.write("Avro IPC framing/protocol error")
+            conn.end_response()
+          }
+        }
       }
-      Ok(None) => {
-        conn.send_response(
-          200,
-          "OK",
-          extra_headers=Map([(ct_key, avro_content_type)]),
-        )
-        conn.end_response()
-      }
-      Err(_) => {
-        conn.send_response(
-          400,
-          "Bad Request",
-          extra_headers=Map([(ct_key, "text/plain")]),
-        )
-        conn.write("malformed Avro IPC request")
+      _ => {
+        conn.send_response(405, "Method Not Allowed", extra_headers={
+          "Allow": "POST",
+        })
+        conn.write("Avro HTTP RPC requires POST")
         conn.end_response()
       }
     }

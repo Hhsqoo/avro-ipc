@@ -3,6 +3,7 @@ import {
   "Hhsqoo/avro_ipc/schema",
   "Hhsqoo/avro_ipc/ipc",
   "Hhsqoo/avro_ipc/http" @avro_http,
+  "Hhsqoo/avro_ipc/socket" @avro_socket,
   "moonbitlang/async",
   "moonbitlang/core/debug",
 }

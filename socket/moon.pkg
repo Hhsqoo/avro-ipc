@@ -1,0 +1,13 @@
+import {
+  "Hhsqoo/avro_ipc/framing",
+  "Hhsqoo/avro_ipc/ipc",
+  "Hhsqoo/avro_ipc/protocol",
+  "Hhsqoo/avro_ipc/schema",
+  "moonbitlang/async/socket" @async_socket,
+}
+
+import {
+  "moonbitlang/async",
+} for "test"
+
+supported_targets = "native"

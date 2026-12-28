@@ -175,5 +175,50 @@ async fn main {
     println(
       "[schema-evolution] int->long 20 + 22 => \{@debug.to_string(evolved_resp.payload)}",
     )
+
+    // Stateful TCP Socket RPC + Metadata Interceptor demo
+    rpc_server.add_interceptor(
+      @ipc.ServerInterceptor::new(
+        after_call=Some(fn(ctx, _outcome) {
+          ctx.response_meta["x-transport"] = b"avro-tcp"
+        }),
+      ),
+    )
+    let tcp_server = @avro_socket.AvroSocketServer::bind(
+      "127.0.0.1:0",
+      rpc_server,
+      chunk_size=13,
+    )
+    let tcp_addr = "127.0.0.1:\{tcp_server.port()}"
+    println("Avro Stateful TCP Socket RPC server listening on \{tcp_addr}")
+    group.spawn_bg(no_wait=true, () => {
+      defer tcp_server.close()
+      tcp_server.serve_forever()
+    })
+
+    let tcp_client = @avro_socket.AvroSocketClient::connect(
+      tcp_addr,
+      proto,
+      chunk_size=9,
+    )
+    defer tcp_client.close()
+    tcp_client.ping()
+    let tcp_hello = tcp_client
+      .call("hello", { "greeting": @schema.Datum::String("TCP World!") })
+      .unwrap()
+    ignore(tcp_client.call("ack", Map([])))
+    let tcp_add = tcp_client
+      .call("add", {
+        "arg1": @schema.Datum::Int(30),
+        "arg2": @schema.Datum::Int(12),
+      })
+      .unwrap()
+    println(
+      "[tcp] hello=\{@debug.to_string(tcp_hello.payload)} add=\{@debug.to_string(tcp_add.payload)} meta_transport=\{tcp_add.meta.contains("x-transport")}",
+    )
+    let stats = rpc_server.metrics()
+    println(
+      "[metrics] total=\{stats.calls_total} ok=\{stats.calls_succeeded} app_err=\{stats.calls_app_error} one_way=\{stats.one_way_calls}",
+    )
   })
 }

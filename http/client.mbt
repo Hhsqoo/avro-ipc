@@ -10,6 +10,8 @@ pub fn AvroHttpClient::new(
   url : String,
   local_protocol : @protocol.Protocol,
   chunk_size~ : Int32 = 0,
+  limits~ : @framing.FrameLimits = @framing.FrameLimits::default(),
+  max_handshake_retries~ : Int32 = 1,
 ) -> AvroHttpClient {
   {
     url,
@@ -17,8 +19,25 @@ pub fn AvroHttpClient::new(
       local_protocol,
       stateful=false,
       chunk_size~,
+      frame_limits=limits,
+      max_handshake_retries~,
     ),
   }
+}
+
+///|
+/// Attaches a client-side RPC interceptor to the underlying ClientSession.
+pub fn AvroHttpClient::add_interceptor(
+  self : AvroHttpClient,
+  interceptor : @ipc.ClientInterceptor,
+) -> Unit {
+  self.session.add_interceptor(interceptor)
+}
+
+///|
+/// Returns a snapshot of this HTTP client's cumulative RPC and handshake metrics.
+pub fn AvroHttpClient::metrics(self : AvroHttpClient) -> @ipc.SessionMetrics {
+  self.session.metrics()
 }
 
 ///|

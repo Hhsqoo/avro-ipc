@@ -13,6 +13,62 @@ pub fn parse_schema(text : String) -> @schema.Schema raise @schema.SchemaError {
 }
 
 ///|
+/// Converts an Avro schema to its Apache Avro 1.12.0 Parsing Canonical Form JSON string.
+pub fn to_canonical_json(
+  schema : @schema.Schema,
+  registry~ : Map[String, @schema.Schema] = Map([]),
+) -> String {
+  @schema.to_canonical_json(schema, registry~)
+}
+
+///|
+/// Computes the 64-bit CRC-64-AVRO Rabin fingerprint of an Avro schema.
+pub fn fingerprint_crc64(
+  schema : @schema.Schema,
+  registry~ : Map[String, @schema.Schema] = Map([]),
+) -> UInt64 {
+  @schema.fingerprint_crc64(schema, registry~)
+}
+
+///|
+/// Encodes a datum in Apache Avro 1.12.0 Single-Object Encoding ([0xC3, 0x01] + CRC64 + datum).
+pub fn encode_single_object(
+  schema : @schema.Schema,
+  datum : @schema.Datum,
+  registry~ : Map[String, @schema.Schema] = Map([]),
+) -> Bytes raise @schema.SchemaError {
+  @schema.encode_single_object(schema, datum, registry~)
+}
+
+///|
+/// Decodes an Apache Avro 1.12.0 Single-Object Encoded payload.
+pub fn decode_single_object(
+  data : Bytes,
+  resolve_schema : (UInt64) -> @schema.Schema?,
+  registry~ : Map[String, @schema.Schema] = Map([]),
+) -> (UInt64, @schema.Datum) raise @schema.SchemaError {
+  @schema.decode_single_object(data, resolve_schema, registry~)
+}
+
+///|
+/// Checks reader/writer Avro schema compatibility per Avro 1.12.0 resolution rules.
+pub fn check_schema_compatibility(
+  writer : @schema.Schema,
+  reader : @schema.Schema,
+) -> Array[@protocol.CompatibilityIssue] {
+  @protocol.check_schema_compatibility(writer, reader)
+}
+
+///|
+/// Checks client/server Avro RPC protocol compatibility.
+pub fn check_protocol_compatibility(
+  client : @protocol.Protocol,
+  server : @protocol.Protocol,
+) -> Array[@protocol.CompatibilityIssue] {
+  @protocol.check_protocol_compatibility(client, server)
+}
+
+///|
 /// Creates an I/O-agnostic Avro RPC server for the given protocol.
 pub fn new_server(local_protocol : @protocol.Protocol) -> @ipc.RpcServer {
   @ipc.RpcServer::new(local_protocol)
@@ -44,4 +100,16 @@ pub fn decode_frame(data : Bytes) -> Bytes raise @framing.FramingError {
 /// Computes the 16-byte RFC 1321 MD5 hash of a UTF-8 string.
 pub fn md5_string(text : String) -> Bytes {
   @codec.md5_string(text)
+}
+
+///|
+/// Computes the Apache Avro 1.12.0 CRC-64-AVRO Rabin fingerprint of raw bytes.
+pub fn crc64_avro(data : Bytes) -> UInt64 {
+  @codec.crc64_avro(data)
+}
+
+///|
+/// Computes the 32-byte FIPS 180-4 SHA-256 digest of raw bytes.
+pub fn sha256(data : Bytes) -> Bytes {
+  @codec.sha256(data)
 }

@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "Hhsqoo/avro_ipc"
 
 import {
@@ -9,9 +9,21 @@ import {
 }
 
 // Values
+pub fn check_protocol_compatibility(@protocol.Protocol, @protocol.Protocol) -> Array[@protocol.CompatibilityIssue]
+
+pub fn check_schema_compatibility(@schema.Schema, @schema.Schema) -> Array[@protocol.CompatibilityIssue]
+
+pub fn crc64_avro(Bytes) -> UInt64
+
 pub fn decode_frame(Bytes) -> Bytes raise @framing.FramingError
 
+pub fn decode_single_object(Bytes, (UInt64) -> @schema.Schema?, registry? : Map[String, @schema.Schema]) -> (UInt64, @schema.Datum) raise @schema.SchemaError
+
 pub fn encode_frame(Bytes) -> Bytes
+
+pub fn encode_single_object(@schema.Schema, @schema.Datum, registry? : Map[String, @schema.Schema]) -> Bytes raise @schema.SchemaError
+
+pub fn fingerprint_crc64(@schema.Schema, registry? : Map[String, @schema.Schema]) -> UInt64
 
 pub fn md5_string(String) -> Bytes
 
@@ -22,6 +34,10 @@ pub fn new_server(@protocol.Protocol) -> @ipc.RpcServer
 pub fn parse_protocol(String) -> @protocol.Protocol raise @protocol.ProtocolError
 
 pub fn parse_schema(String) -> @schema.Schema raise @schema.SchemaError
+
+pub fn sha256(Bytes) -> Bytes
+
+pub fn to_canonical_json(@schema.Schema, registry? : Map[String, @schema.Schema]) -> String
 
 // Errors
 
