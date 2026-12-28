@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "Hhsqoo/avro_ipc/ipc"
 
 import {
@@ -72,6 +72,12 @@ pub(all) struct CallResponse {
   payload : @schema.Datum
 }
 
+pub struct ClientInterceptor {
+  before_send : ((String, Map[String, Bytes]) -> Unit)?
+  after_receive : ((String, CallResponse?) -> Unit)?
+}
+pub fn ClientInterceptor::new(before_send? : ((String, Map[String, Bytes]) -> Unit)?, after_receive? : ((String, CallResponse?) -> Unit)?) -> Self
+
 pub struct ClientSession {
   local_protocol : @protocol.Protocol
   stateful : Bool
@@ -79,12 +85,18 @@ pub struct ClientSession {
   mut remote_protocol : @protocol.Protocol?
   mut remote_hash : Bytes?
   chunk_size : Int32
+  frame_limits : @framing.FrameLimits
+  max_handshake_retries : Int32
+  interceptors : Array[ClientInterceptor]
+  stats : SessionMetrics
 }
+pub fn ClientSession::add_interceptor(Self, ClientInterceptor) -> Unit
 pub fn ClientSession::build_request_frame(Self, String, Map[String, @schema.Datum], meta? : Map[String, Bytes], include_client_protocol? : Bool) -> Bytes raise IpcError
 pub fn ClientSession::call_with(Self, String, Map[String, @schema.Datum], (Bytes) -> Bytes? raise IpcError, meta? : Map[String, Bytes]) -> CallResponse? raise IpcError
 pub fn ClientSession::is_handshake_done(Self) -> Bool
 pub fn ClientSession::is_stateful_one_way_ready(Self, String) -> Bool
-pub fn ClientSession::new(@protocol.Protocol, stateful? : Bool, chunk_size? : Int32) -> Self
+pub fn ClientSession::metrics(Self) -> SessionMetrics
+pub fn ClientSession::new(@protocol.Protocol, stateful? : Bool, chunk_size? : Int32, frame_limits? : @framing.FrameLimits, max_handshake_retries? : Int32) -> Self
 pub fn ClientSession::ping_with(Self, (Bytes) -> Bytes? raise IpcError) -> Unit raise IpcError
 pub fn ClientSession::process_response_frame(Self, String, Bytes) -> ClientStep raise IpcError
 pub fn ClientSession::remote_protocol(Self) -> @protocol.Protocol?
@@ -118,24 +130,61 @@ pub(all) struct HandshakeResponse {
   meta : Map[String, Bytes]?
 }
 
+pub(all) struct RpcContext {
+  message_name : String
+  request_meta : Map[String, Bytes]
+  response_meta : Map[String, Bytes]
+  client_protocol_name : String
+  server_protocol_name : String
+  one_way : Bool
+}
+
 pub struct RpcServer {
   local_protocol : @protocol.Protocol
   remote_cache : @protocol.ProtocolCache
   handlers : Map[String, (Map[String, @schema.Datum], Map[String, Bytes]) -> (CallOutcome, Map[String, Bytes])]
+  interceptors : Array[ServerInterceptor]
+  frame_limits : @framing.FrameLimits
+  decode_limits : @schema.DecodeLimits
+  stats : SessionMetrics
 }
+pub fn RpcServer::add_interceptor(Self, ServerInterceptor) -> Unit
 pub fn RpcServer::cache_remote_protocol(Self, @protocol.Protocol) -> Unit
-pub fn RpcServer::new(@protocol.Protocol) -> Self
-pub fn RpcServer::new_session(Self, stateful? : Bool, chunk_size? : Int32) -> ServerSession
+pub fn RpcServer::metrics(Self) -> SessionMetrics
+pub fn RpcServer::new(@protocol.Protocol, frame_limits? : @framing.FrameLimits, decode_limits? : @schema.DecodeLimits) -> Self
+pub fn RpcServer::new_session(Self, stateful? : Bool, chunk_size? : Int32, frame_limits? : @framing.FrameLimits?) -> ServerSession
 pub fn RpcServer::register(Self, String, (Map[String, @schema.Datum], Map[String, Bytes]) -> CallOutcome) -> Unit
 pub fn RpcServer::register_with_meta(Self, String, (Map[String, @schema.Datum], Map[String, Bytes]) -> (CallOutcome, Map[String, Bytes])) -> Unit
+
+pub struct ServerInterceptor {
+  before_call : ((RpcContext) -> String?)?
+  after_call : ((RpcContext, CallOutcome) -> Unit)?
+  on_error : ((RpcContext, String) -> Unit)?
+}
+pub fn ServerInterceptor::new(before_call? : ((RpcContext) -> String?)?, after_call? : ((RpcContext, CallOutcome) -> Unit)?, on_error? : ((RpcContext, String) -> Unit)?) -> Self
 
 pub struct ServerSession {
   server : RpcServer
   stateful : Bool
   mut established_remote : @protocol.Protocol?
   chunk_size : Int32
+  frame_limits : @framing.FrameLimits
 }
 pub fn ServerSession::handle_framed(Self, Bytes) -> Bytes? raise IpcError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SessionMetrics {
+  mut calls_total : Int64
+  mut calls_succeeded : Int64
+  mut calls_app_error : Int64
+  mut calls_system_error : Int64
+  mut one_way_calls : Int64
+  mut handshakes_both : Int64
+  mut handshakes_client : Int64
+  mut handshakes_none : Int64
+}
+pub fn SessionMetrics::new() -> Self
+pub fn SessionMetrics::snapshot(Self) -> Self
 
 // Type aliases
 

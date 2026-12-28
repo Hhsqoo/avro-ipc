@@ -17,13 +17,44 @@ pub struct RpcServer {
       Map[String, Bytes],
     ),
   ]
+  interceptors : Array[ServerInterceptor]
+  frame_limits : @framing.FrameLimits
+  decode_limits : @schema.DecodeLimits
+  stats : SessionMetrics
 }
 
 ///|
-pub fn RpcServer::new(local_protocol : @protocol.Protocol) -> RpcServer {
+pub fn RpcServer::new(
+  local_protocol : @protocol.Protocol,
+  frame_limits~ : @framing.FrameLimits = @framing.FrameLimits::default(),
+  decode_limits~ : @schema.DecodeLimits = @schema.DecodeLimits::default(),
+) -> RpcServer {
   let cache = @protocol.ProtocolCache::new()
   cache.put(local_protocol)
-  { local_protocol, remote_cache: cache, handlers: Map([]), }
+  {
+    local_protocol,
+    remote_cache: cache,
+    handlers: Map([]),
+    interceptors: [],
+    frame_limits,
+    decode_limits,
+    stats: SessionMetrics::new(),
+  }
+}
+
+///|
+/// Attaches a server-side RPC interceptor invoked around every message dispatch.
+pub fn RpcServer::add_interceptor(
+  self : RpcServer,
+  interceptor : ServerInterceptor,
+) -> Unit {
+  self.interceptors.push(interceptor)
+}
+
+///|
+/// Returns a snapshot of this server's cumulative RPC and handshake metrics.
+pub fn RpcServer::metrics(self : RpcServer) -> SessionMetrics {
+  self.stats.snapshot()
 }
 
 ///|
@@ -65,6 +96,7 @@ pub struct ServerSession {
   stateful : Bool
   mut established_remote : @protocol.Protocol?
   chunk_size : Int32
+  frame_limits : @framing.FrameLimits
 }
 
 ///|
@@ -72,8 +104,19 @@ pub fn RpcServer::new_session(
   self : RpcServer,
   stateful~ : Bool = false,
   chunk_size~ : Int32 = 0,
+  frame_limits~ : @framing.FrameLimits? = None,
 ) -> ServerSession {
-  { server: self, stateful, established_remote: None, chunk_size, }
+  let limits = match frame_limits {
+    Some(l) => l
+    None => self.frame_limits
+  }
+  {
+    server: self,
+    stateful,
+    established_remote: None,
+    chunk_size,
+    frame_limits: limits,
+  }
 }
 
 ///|
@@ -92,71 +135,171 @@ fn dispatch_call(
   server : RpcServer,
   resp_enc : @codec.Encoder,
   req : CallRequest,
+  client_protocol_name : String,
 ) -> Bool raise IpcError {
   if req.message_name.length() == 0 {
     // Ping: empty response body
     return true
   }
+  server.stats.calls_total += 1L
   match server.local_protocol.get_message(req.message_name) {
     None => {
-      encode_system_error_response_into(
-        resp_enc,
-        Map([]),
-        "unknown message: \{req.message_name}",
-      )
+      let msg_text = "unknown message: \{req.message_name}"
+      server.stats.calls_system_error += 1L
+      let ctx : RpcContext = {
+        message_name: req.message_name,
+        request_meta: req.meta,
+        response_meta: Map([]),
+        client_protocol_name,
+        server_protocol_name: server.local_protocol.fullname,
+        one_way: false,
+      }
+      for ic in server.interceptors {
+        match ic.on_error {
+          Some(f) => f(ctx, msg_text)
+          None => ()
+        }
+      }
+      encode_system_error_response_into(resp_enc, ctx.response_meta, msg_text)
       true
     }
-    Some(msg) =>
+    Some(msg) => {
+      let ctx : RpcContext = {
+        message_name: req.message_name,
+        request_meta: req.meta,
+        response_meta: Map([]),
+        client_protocol_name,
+        server_protocol_name: server.local_protocol.fullname,
+        one_way: msg.one_way,
+      }
+      // Run before_call interceptors
+      for ic in server.interceptors {
+        match ic.before_call {
+          Some(f) =>
+            match f(ctx) {
+              Some(reject_reason) => {
+                server.stats.calls_system_error += 1L
+                for eic in server.interceptors {
+                  match eic.on_error {
+                    Some(ef) => ef(ctx, reject_reason)
+                    None => ()
+                  }
+                }
+                if msg.one_way {
+                  return false
+                }
+                encode_system_error_response_into(
+                  resp_enc,
+                  ctx.response_meta,
+                  reject_reason,
+                )
+                return true
+              }
+              None => ()
+            }
+          None => ()
+        }
+      }
       match server.handlers.get(req.message_name) {
-        None =>
+        None => {
+          let err_text = "unhandled message: \{req.message_name}"
+          server.stats.calls_system_error += 1L
+          for ic in server.interceptors {
+            match ic.on_error {
+              Some(f) => f(ctx, err_text)
+              None => ()
+            }
+          }
           if msg.one_way {
             false
           } else {
             encode_system_error_response_into(
               resp_enc,
-              Map([]),
-              "unhandled message: \{req.message_name}",
+              ctx.response_meta,
+              err_text,
             )
             true
           }
+        }
         Some(handler) => {
-          let (outcome, resp_meta) = handler(req.params, req.meta)
+          let (outcome, handler_meta) = handler(req.params, ctx.request_meta)
+          for k, v in handler_meta {
+            ctx.response_meta[k] = v
+          }
+          for ic in server.interceptors {
+            match ic.after_call {
+              Some(f) => f(ctx, outcome)
+              None => ()
+            }
+          }
           if msg.one_way {
+            server.stats.one_way_calls += 1L
+            server.stats.calls_succeeded += 1L
             return false
           }
           match outcome {
-            Success(datum) =>
+            Success(datum) => {
+              server.stats.calls_succeeded += 1L
               encode_call_response_into(resp_enc, server.local_protocol, msg, {
-                meta: resp_meta,
+                meta: ctx.response_meta,
                 is_error: false,
                 payload: datum,
               })
+            }
             AppError(declared_idx, err_datum) =>
               if declared_idx < 0 ||
                 declared_idx >= msg.declared_errors.length() {
+                let err_text = "declared error index \{declared_idx} out of bounds"
+                server.stats.calls_system_error += 1L
+                for ic in server.interceptors {
+                  match ic.on_error {
+                    Some(f) => f(ctx, err_text)
+                    None => ()
+                  }
+                }
                 encode_system_error_response_into(
                   resp_enc,
-                  resp_meta,
-                  "declared error index \{declared_idx} out of bounds",
+                  ctx.response_meta,
+                  err_text,
                 )
               } else {
+                server.stats.calls_app_error += 1L
+                for ic in server.interceptors {
+                  match ic.on_error {
+                    Some(f) => f(ctx, "application error #\{declared_idx}")
+                    None => ()
+                  }
+                }
                 encode_call_response_into(
                   resp_enc,
                   server.local_protocol,
                   msg,
                   {
-                    meta: resp_meta,
+                    meta: ctx.response_meta,
                     is_error: true,
                     payload: @schema.Datum::Union(declared_idx + 1, err_datum),
                   },
                 )
               }
-            SystemError(text) =>
-              encode_system_error_response_into(resp_enc, resp_meta, text)
+            SystemError(text) => {
+              server.stats.calls_system_error += 1L
+              for ic in server.interceptors {
+                match ic.on_error {
+                  Some(f) => f(ctx, text)
+                  None => ()
+                }
+              }
+              encode_system_error_response_into(
+                resp_enc,
+                ctx.response_meta,
+                text,
+              )
+            }
           }
           true
         }
       }
+    }
   }
 }
 
@@ -168,7 +311,10 @@ pub fn ServerSession::handle_framed(
   self : ServerSession,
   framed_request : Bytes,
 ) -> Bytes? raise IpcError {
-  let payload = @framing.decode_frame(framed_request) catch {
+  let payload = @framing.decode_frame_with_limits(
+    framed_request,
+    self.frame_limits,
+  ) catch {
     e => raise FramingFailure(e)
   }
   let dec = @codec.Decoder::new(payload)
@@ -199,7 +345,12 @@ pub fn ServerSession::handle_framed(
             if req.message_name.length() == 0 {
               return Some(frame_bytes(b"", self.chunk_size))
             }
-            let send_resp = dispatch_call(self.server, resp_enc, req)
+            let send_resp = dispatch_call(
+              self.server,
+              resp_enc,
+              req,
+              remote_proto.fullname,
+            )
             if !send_resp {
               return None
             }
@@ -246,10 +397,16 @@ pub fn ServerSession::handle_framed(
         },
         meta: None,
       }
+      self.server.stats.handshakes_none += 1L
       encode_handshake_response_into(resp_enc, hs_resp)
       Some(frame_bytes(resp_enc.to_bytes(), self.chunk_size))
     }
     Some(remote_proto) => {
+      if server_hash_matches {
+        self.server.stats.handshakes_both += 1L
+      } else {
+        self.server.stats.handshakes_client += 1L
+      }
       let hs_resp : HandshakeResponse = if server_hash_matches {
         {
           match_status: HandshakeMatch::Both,
@@ -285,7 +442,9 @@ pub fn ServerSession::handle_framed(
         }
         Err(e) => raise e
         Ok(req) => {
-          ignore(dispatch_call(self.server, resp_enc, req))
+          ignore(
+            dispatch_call(self.server, resp_enc, req, remote_proto.fullname),
+          )
           Some(frame_bytes(resp_enc.to_bytes(), self.chunk_size))
         }
       }
@@ -308,6 +467,10 @@ pub struct ClientSession {
   mut remote_protocol : @protocol.Protocol?
   mut remote_hash : Bytes?
   chunk_size : Int32
+  frame_limits : @framing.FrameLimits
+  max_handshake_retries : Int32
+  interceptors : Array[ClientInterceptor]
+  stats : SessionMetrics
 }
 
 ///|
@@ -315,6 +478,8 @@ pub fn ClientSession::new(
   local_protocol : @protocol.Protocol,
   stateful~ : Bool = false,
   chunk_size~ : Int32 = 0,
+  frame_limits~ : @framing.FrameLimits = @framing.FrameLimits::default(),
+  max_handshake_retries~ : Int32 = 1,
 ) -> ClientSession {
   {
     local_protocol,
@@ -323,7 +488,30 @@ pub fn ClientSession::new(
     remote_protocol: None,
     remote_hash: None,
     chunk_size,
+    frame_limits,
+    max_handshake_retries: if max_handshake_retries < 0 {
+      0
+    } else {
+      max_handshake_retries
+    },
+    interceptors: [],
+    stats: SessionMetrics::new(),
   }
+}
+
+///|
+/// Attaches a client-side RPC interceptor for metadata injection and response observation.
+pub fn ClientSession::add_interceptor(
+  self : ClientSession,
+  interceptor : ClientInterceptor,
+) -> Unit {
+  self.interceptors.push(interceptor)
+}
+
+///|
+/// Returns a snapshot of this client session's cumulative RPC and handshake metrics.
+pub fn ClientSession::metrics(self : ClientSession) -> SessionMetrics {
+  self.stats.snapshot()
 }
 
 ///|
@@ -393,7 +581,10 @@ pub fn ClientSession::process_response_frame(
   message_name : String,
   framed_response : Bytes,
 ) -> ClientStep raise IpcError {
-  let payload = @framing.decode_frame(framed_response) catch {
+  let payload = @framing.decode_frame_with_limits(
+    framed_response,
+    self.frame_limits,
+  ) catch {
     e => raise FramingFailure(e)
   }
   let dec = @codec.Decoder::new(payload)
@@ -504,49 +695,102 @@ pub fn ClientSession::call_with(
   transport : (Bytes) -> Bytes? raise IpcError,
   meta~ : Map[String, Bytes] = Map([]),
 ) -> CallResponse? raise IpcError {
+  // Clone meta so interceptors can inject headers without mutating caller map
+  let effective_meta : Map[String, Bytes] = Map([])
+  for k, v in meta {
+    effective_meta[k] = v
+  }
+  for ic in self.interceptors {
+    match ic.before_send {
+      Some(f) => f(message_name, effective_meta)
+      None => ()
+    }
+  }
+  if message_name.length() > 0 {
+    self.stats.calls_total += 1L
+  }
   if self.is_stateful_one_way_ready(message_name) {
-    let req_frame = self.build_request_frame(message_name, params, meta~)
+    let req_frame = self.build_request_frame(
+      message_name,
+      params,
+      meta=effective_meta,
+    )
     let resp_opt = transport(req_frame)
     match resp_opt {
-      None => return None
+      None => {
+        self.stats.one_way_calls += 1L
+        self.stats.calls_succeeded += 1L
+        for ic in self.interceptors {
+          match ic.after_receive {
+            Some(f) => f(message_name, None)
+            None => ()
+          }
+        }
+        return None
+      }
       Some(_) =>
         raise HandshakeFailed(
           "unexpected response received for stateful one-way message",
         )
     }
   }
-  let first_req = self.build_request_frame(
-    message_name,
-    params,
-    meta~,
-    include_client_protocol=false,
-  )
-  let first_resp = match transport(first_req) {
-    Some(b) => b
-    None => raise HandshakeFailed("transport returned no response")
-  }
-  match self.process_response_frame(message_name, first_resp) {
-    Completed(r) => r
-    RetryWithProtocol => {
-      let retry_req = self.build_request_frame(
-        message_name,
-        params,
-        meta~,
-        include_client_protocol=true,
-      )
-      let retry_resp = match transport(retry_req) {
-        Some(b) => b
-        None => raise HandshakeFailed("transport returned no response on retry")
+  let mut attempt = 0
+  let mut include_proto = false
+  while true {
+    let req_frame = self.build_request_frame(
+      message_name,
+      params,
+      meta=effective_meta,
+      include_client_protocol=include_proto,
+    )
+    let resp_bytes = match transport(req_frame) {
+      Some(b) => b
+      None =>
+        raise HandshakeFailed(
+          if attempt == 0 {
+            "transport returned no response"
+          } else {
+            "transport returned no response on retry"
+          },
+        )
+    }
+    match self.process_response_frame(message_name, resp_bytes) {
+      Completed(r) => {
+        if message_name.length() > 0 {
+          match r {
+            None => {
+              self.stats.one_way_calls += 1L
+              self.stats.calls_succeeded += 1L
+            }
+            Some(cr) =>
+              if cr.is_error {
+                self.stats.calls_app_error += 1L
+              } else {
+                self.stats.calls_succeeded += 1L
+              }
+          }
+        }
+        for ic in self.interceptors {
+          match ic.after_receive {
+            Some(f) => f(message_name, r)
+            None => ()
+          }
+        }
+        return r
       }
-      match self.process_response_frame(message_name, retry_resp) {
-        Completed(r) => r
-        RetryWithProtocol =>
+      RetryWithProtocol => {
+        self.stats.handshakes_none += 1L
+        if attempt >= self.max_handshake_retries {
           raise HandshakeFailed(
-            "server returned NONE after full protocol resend",
+            "server returned NONE after \{attempt} handshake retry attempt(s) (max \{self.max_handshake_retries})",
           )
+        }
+        attempt += 1
+        include_proto = true
       }
     }
   }
+  None
 }
 
 ///|
