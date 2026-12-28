@@ -1,0 +1,12 @@
+import {
+  "Hhsqoo/avro_ipc/protocol",
+  "Hhsqoo/avro_ipc/schema",
+  "Hhsqoo/avro_ipc/ipc",
+  "Hhsqoo/avro_ipc/http" @avro_http,
+  "Hhsqoo/avro_ipc/socket" @avro_socket,
+  "moonbitlang/async",
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "native"

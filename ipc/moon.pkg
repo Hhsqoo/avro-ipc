@@ -4,3 +4,7 @@ import {
   "Hhsqoo/avro_ipc/protocol",
   "Hhsqoo/avro_ipc/framing",
 }
+
+import {
+  "moonbitlang/core/bench",
+} for "test"
