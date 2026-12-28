@@ -31,9 +31,11 @@ jobs:
         run: moon update
       - name: Check formatting
         run: moon fmt --check
-      - name: Type check (native)
-        run: moon check --deny-warn --target native
-      - name: Run tests across all targets
+      - name: Type check across all targets
+        run: moon check --deny-warn --target all
+      - name: Run debug tests across all targets
         run: moon test --target all
+      - name: Run release tests across all targets
+        run: moon test --target all --release
       - name: Run HTTP RPC demo
         run: moon run demo --target native
