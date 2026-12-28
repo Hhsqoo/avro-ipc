@@ -118,7 +118,7 @@ moon run bench --target native --release
 
 ## Measured Benchmarks
 
-Measured on `Linux 6.12.115+ x86_64` (8 vCPU Intel Xeon) with `moon 0.1.20261126` / `moonc v1.0.0-rc1+3c0520448` (`--target native --release`):
+Measured on `Linux 6.12.115+ x86_64` (8 vCPU Intel Xeon) in `--target native --release` mode (CI, `.mbti` generation, and `mooncakes.io` release verification all run on `moonc >= 1.0.0-rc3`):
 
 ### Micro-Benchmarks (`moon bench --target native --release`)
 
