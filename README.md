@@ -37,6 +37,14 @@ This library focuses strictly on the Avro 1.12.0 RPC (IPC) protocol and its HTTP
 | `Hhsqoo/avro_ipc/demo` | native | Runnable end-to-end HTTP + Stateful TCP Socket + Interceptor RPC demo |
 | `Hhsqoo/avro_ipc/bench` | native | Runnable loopback HTTP vs. Stateful TCP Socket throughput/latency benchmark |
 
+## Installation
+
+Requires MoonBit toolchain (`moonc >= 1.0.0-rc3`). Add `Hhsqoo/avro_ipc` from [mooncakes.io](https://mooncakes.io/docs/Hhsqoo/avro_ipc):
+
+```bash
+moon add Hhsqoo/avro_ipc
+```
+
 ## Quick Start
 
 ### Stateless HTTP & Stateful TCP Socket RPC
