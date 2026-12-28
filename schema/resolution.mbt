@@ -32,8 +32,8 @@ fn schemas_exact_match(
   writer_registry : Map[String, Schema],
   reader_registry : Map[String, Schema],
 ) -> Bool raise SchemaError {
-  let w = resolve_ref(writer, writer_registry)
-  let r = resolve_ref(reader, reader_registry)
+  let w = resolve_wire(writer, writer_registry)
+  let r = resolve_wire(reader, reader_registry)
   match (w, r) {
     (Schema::Null, Schema::Null) => true
     (Schema::Boolean, Schema::Boolean) => true
@@ -65,8 +65,8 @@ pub fn schemas_match(
   writer_registry~ : Map[String, Schema] = Map([]),
   reader_registry~ : Map[String, Schema] = Map([]),
 ) -> Bool raise SchemaError {
-  let w = resolve_ref(writer, writer_registry)
-  let r = resolve_ref(reader, reader_registry)
+  let w = resolve_wire(writer, writer_registry)
+  let r = resolve_wire(reader, reader_registry)
   match (w, r) {
     (Schema::Union(_), _) | (_, Schema::Union(_)) => true
     (Schema::Int, Schema::Long | Schema::Float | Schema::Double) => true
@@ -149,8 +149,8 @@ pub fn decode_resolved_from(
   writer_registry~ : Map[String, Schema] = Map([]),
   reader_registry~ : Map[String, Schema] = Map([]),
 ) -> Datum raise SchemaError {
-  let w = resolve_ref(writer, writer_registry)
-  let r = resolve_ref(reader, reader_registry)
+  let w = resolve_wire(writer, writer_registry)
+  let r = resolve_wire(reader, reader_registry)
   // Case 1: writer is a union
   match w {
     Schema::Union(w_branches) => {

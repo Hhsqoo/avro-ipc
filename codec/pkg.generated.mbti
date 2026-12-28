@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "Hhsqoo/avro_ipc/codec"
 
 import {
@@ -7,11 +7,25 @@ import {
 }
 
 // Values
+pub const CRC64_AVRO_EMPTY : UInt64 = 0xc15d213aa4d7a795
+
 pub fn bytes_to_hex(Bytes) -> String
+
+pub fn crc64_avro(Bytes) -> UInt64
+
+pub fn crc64_avro_string(String) -> UInt64
+
+pub fn le_bytes_to_u64(Bytes, offset? : Int32) -> UInt64 raise CodecError
 
 pub fn md5(Bytes) -> Bytes
 
 pub fn md5_string(String) -> Bytes
+
+pub fn sha256(Bytes) -> Bytes
+
+pub fn sha256_string(String) -> Bytes
+
+pub fn u64_to_le_bytes(UInt64) -> Bytes
 
 // Errors
 #derive(Eq, @debug.Debug)

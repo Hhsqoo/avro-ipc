@@ -31,6 +31,44 @@ pub(all) enum Datum {
 }
 
 ///|
+/// Configurable safety bounds for Avro binary decoding to guard against
+/// malformed or adversarial payloads.
+#derive(Eq, Debug)
+pub(all) struct DecodeLimits {
+  max_nesting_depth : Int32
+  max_collection_items : Int32
+  max_bytes_length : Int32
+}
+
+///|
+/// Returns conservative default decoding limits (depth 64, 1M items, 16 MiB bytes).
+pub fn DecodeLimits::default() -> DecodeLimits {
+  {
+    max_nesting_depth: 64,
+    max_collection_items: 1_000_000,
+    max_bytes_length: 16 * 1024 * 1024,
+  }
+}
+
+///|
+/// Returns relaxed decoding limits for trusted large payloads.
+pub fn DecodeLimits::unlimited() -> DecodeLimits {
+  {
+    max_nesting_depth: 1024,
+    max_collection_items: 10_000_000,
+    max_bytes_length: 256 * 1024 * 1024,
+  }
+}
+
+///|
+fn resolve_wire(
+  schema : Schema,
+  registry : Map[String, Schema],
+) -> Schema raise SchemaError {
+  unwrap_logical(resolve_ref(unwrap_logical(schema), registry))
+}
+
+///|
 fn iso8859_1_string_to_bytes(s : String) -> Bytes raise SchemaError {
   let out : FixedArray[Byte] = FixedArray::make(s.length(), b'\x00')
   for i in 0..<s.length() {
@@ -49,7 +87,7 @@ pub fn json_default_to_datum(
   j : Json,
   registry~ : Map[String, Schema] = Map([]),
 ) -> Datum raise SchemaError {
-  let s = resolve_ref(schema, registry)
+  let s = resolve_wire(schema, registry)
   match (s, j) {
     (Schema::Null, Json::Null) => Datum::Null
     (Schema::Boolean, Json::True) => Datum::Boolean(true)
@@ -128,7 +166,7 @@ pub fn encode_datum_into(
   datum : Datum,
   registry~ : Map[String, Schema] = Map([]),
 ) -> Unit raise SchemaError {
-  let s = resolve_ref(schema, registry)
+  let s = resolve_wire(schema, registry)
   match (s, datum) {
     (Schema::Null, Datum::Null) => enc.write_null()
     (Schema::Boolean, Datum::Boolean(b)) => enc.write_bool(b)
@@ -223,7 +261,7 @@ pub fn decode_datum_from(
   schema : Schema,
   registry~ : Map[String, Schema] = Map([]),
 ) -> Datum raise SchemaError {
-  let s = resolve_ref(schema, registry)
+  let s = resolve_wire(schema, registry)
   match s {
     Null => {
       dec.read_null()
@@ -385,6 +423,7 @@ pub fn decode_datum_from(
       Datum::Union(idx, inner)
     }
     NamedRef(n) => raise UnknownType(n)
+    Logical(_, inner) => decode_datum_from(dec, inner, registry~)
   }
 }
 
@@ -408,7 +447,7 @@ pub fn skip_datum(
   schema : Schema,
   registry~ : Map[String, Schema] = Map([]),
 ) -> Unit raise SchemaError {
-  let s = resolve_ref(schema, registry)
+  let s = resolve_wire(schema, registry)
   match s {
     Null => ()
     Boolean =>
@@ -516,6 +555,7 @@ pub fn skip_datum(
       skip_datum(dec, branches[idx64.to_int()], registry~)
     }
     NamedRef(n) => raise UnknownType(n)
+    Logical(_, inner) => skip_datum(dec, inner, registry~)
   }
 }
 
@@ -529,4 +569,285 @@ pub fn utf8_bytes_to_string(b : Bytes) -> String raise SchemaError {
 ///|
 pub fn string_to_utf8_bytes(s : String) -> Bytes {
   @utf8.encode(s)
+}
+
+///|
+fn decode_datum_limited_inner(
+  dec : @codec.Decoder,
+  schema : Schema,
+  limits : DecodeLimits,
+  depth : Int32,
+  registry : Map[String, Schema],
+) -> Datum raise SchemaError {
+  if depth > limits.max_nesting_depth {
+    raise DecodeError(
+      "nesting depth \{depth} exceeds limit \{limits.max_nesting_depth}",
+    )
+  }
+  let s = resolve_wire(schema, registry)
+  match s {
+    Null => {
+      dec.read_null()
+      Datum::Null
+    }
+    Boolean => {
+      let b = dec.read_bool() catch { e => raise DecodeError(codec_err_msg(e)) }
+      Datum::Boolean(b)
+    }
+    Int => {
+      let v = dec.read_int() catch { e => raise DecodeError(codec_err_msg(e)) }
+      Datum::Int(v)
+    }
+    Long => {
+      let v = dec.read_long() catch { e => raise DecodeError(codec_err_msg(e)) }
+      Datum::Long(v)
+    }
+    Float => {
+      let v = dec.read_float() catch {
+        e => raise DecodeError(codec_err_msg(e))
+      }
+      Datum::Float(v)
+    }
+    Double => {
+      let v = dec.read_double() catch {
+        e => raise DecodeError(codec_err_msg(e))
+      }
+      Datum::Double(v)
+    }
+    Bytes => {
+      let len = dec.read_long() catch {
+        e => raise DecodeError(codec_err_msg(e))
+      }
+      if len < 0L {
+        raise DecodeError("negative bytes length: \{len}")
+      }
+      if len > limits.max_bytes_length.to_int64() {
+        raise DecodeError(
+          "bytes length \{len} exceeds limit \{limits.max_bytes_length}",
+        )
+      }
+      let v = dec.read_fixed(len.to_int()) catch {
+        e => raise DecodeError(codec_err_msg(e))
+      }
+      Datum::Bytes(v)
+    }
+    String => {
+      let len = dec.read_long() catch {
+        e => raise DecodeError(codec_err_msg(e))
+      }
+      if len < 0L {
+        raise DecodeError("negative string length: \{len}")
+      }
+      if len > limits.max_bytes_length.to_int64() {
+        raise DecodeError(
+          "string length \{len} exceeds limit \{limits.max_bytes_length}",
+        )
+      }
+      let raw = dec.read_fixed(len.to_int()) catch {
+        e => raise DecodeError(codec_err_msg(e))
+      }
+      let str = @utf8.decode(raw) catch {
+        _ => raise DecodeError("invalid UTF-8 sequence in string")
+      }
+      Datum::String(str)
+    }
+    Fixed(f) => {
+      if f.size > limits.max_bytes_length {
+        raise DecodeError(
+          "fixed size \{f.size} exceeds limit \{limits.max_bytes_length}",
+        )
+      }
+      let v = dec.read_fixed(f.size) catch {
+        e => raise DecodeError(codec_err_msg(e))
+      }
+      Datum::Fixed(v)
+    }
+    Enum(e) => {
+      let idx = dec.read_int() catch {
+        e => raise DecodeError(codec_err_msg(e))
+      }
+      if idx < 0 || idx >= e.symbols.length() {
+        raise DecodeError("enum index \{idx} out of range for \{e.fullname}")
+      }
+      Datum::Enum(e.symbols[idx])
+    }
+    Array(item_schema) => {
+      let items : Array[Datum] = []
+      while true {
+        let count = dec.read_long() catch {
+          e => raise DecodeError(codec_err_msg(e))
+        }
+        if count == 0L {
+          break
+        }
+        let (block_count, expected_end) = if count < 0L {
+          if count == -9223372036854775808L {
+            raise DecodeError("array block count overflow")
+          }
+          let byte_size = dec.read_long() catch {
+            e => raise DecodeError(codec_err_msg(e))
+          }
+          if byte_size < 0L || byte_size > dec.remaining().to_int64() {
+            raise DecodeError("invalid array block byte size: \{byte_size}")
+          }
+          (-count, Some(dec.position() + byte_size.to_int()))
+        } else {
+          (count, None)
+        }
+        if block_count > limits.max_collection_items.to_int64() ||
+          items.length().to_int64() + block_count >
+          limits.max_collection_items.to_int64() {
+          raise DecodeError(
+            "array item count exceeds limit \{limits.max_collection_items}",
+          )
+        }
+        for _ in 0..<block_count.to_int() {
+          items.push(
+            decode_datum_limited_inner(
+              dec,
+              item_schema,
+              limits,
+              depth + 1,
+              registry,
+            ),
+          )
+        }
+        match expected_end {
+          Some(end_pos) =>
+            if dec.position() != end_pos {
+              raise DecodeError(
+                "array block byte size mismatch: at \{dec.position()}, expected \{end_pos}",
+              )
+            }
+          None => ()
+        }
+      }
+      Datum::Array(items)
+    }
+    Map(val_schema) => {
+      let entries : Map[String, Datum] = Map([])
+      let mut total_items : Int64 = 0L
+      while true {
+        let count = dec.read_long() catch {
+          e => raise DecodeError(codec_err_msg(e))
+        }
+        if count == 0L {
+          break
+        }
+        let (block_count, expected_end) = if count < 0L {
+          if count == -9223372036854775808L {
+            raise DecodeError("map block count overflow")
+          }
+          let byte_size = dec.read_long() catch {
+            e => raise DecodeError(codec_err_msg(e))
+          }
+          if byte_size < 0L || byte_size > dec.remaining().to_int64() {
+            raise DecodeError("invalid map block byte size: \{byte_size}")
+          }
+          (-count, Some(dec.position() + byte_size.to_int()))
+        } else {
+          (count, None)
+        }
+        if block_count > limits.max_collection_items.to_int64() ||
+          total_items + block_count > limits.max_collection_items.to_int64() {
+          raise DecodeError(
+            "map entry count exceeds limit \{limits.max_collection_items}",
+          )
+        }
+        total_items += block_count
+        for _ in 0..<block_count.to_int() {
+          let k_len = dec.read_long() catch {
+            e => raise DecodeError(codec_err_msg(e))
+          }
+          if k_len < 0L || k_len > limits.max_bytes_length.to_int64() {
+            raise DecodeError("map key length \{k_len} out of bounds")
+          }
+          let k_raw = dec.read_fixed(k_len.to_int()) catch {
+            e => raise DecodeError(codec_err_msg(e))
+          }
+          let k = @utf8.decode(k_raw) catch {
+            _ => raise DecodeError("invalid UTF-8 in map key")
+          }
+          let v = decode_datum_limited_inner(
+            dec,
+            val_schema,
+            limits,
+            depth + 1,
+            registry,
+          )
+          entries[k] = v
+        }
+        match expected_end {
+          Some(end_pos) =>
+            if dec.position() != end_pos {
+              raise DecodeError(
+                "map block byte size mismatch: at \{dec.position()}, expected \{end_pos}",
+              )
+            }
+          None => ()
+        }
+      }
+      Datum::Map(entries)
+    }
+    Record(r) => {
+      let fields : Map[String, Datum] = Map([])
+      for f in r.fields {
+        fields[f.name] = decode_datum_limited_inner(
+          dec,
+          f.schema,
+          limits,
+          depth + 1,
+          registry,
+        )
+      }
+      Datum::Record(fields)
+    }
+    Union(branches) => {
+      let idx64 = dec.read_long() catch {
+        e => raise DecodeError(codec_err_msg(e))
+      }
+      if idx64 < 0L || idx64 >= branches.length().to_int64() {
+        raise DecodeError("union branch index \{idx64} out of range")
+      }
+      let idx = idx64.to_int()
+      let inner = decode_datum_limited_inner(
+        dec,
+        branches[idx],
+        limits,
+        depth + 1,
+        registry,
+      )
+      Datum::Union(idx, inner)
+    }
+    NamedRef(n) => raise UnknownType(n)
+    Logical(_, inner) =>
+      decode_datum_limited_inner(dec, inner, limits, depth, registry)
+  }
+}
+
+///|
+/// Decodes an Avro datum from a streaming Decoder while enforcing DecodeLimits.
+pub fn decode_datum_from_with_limits(
+  dec : @codec.Decoder,
+  schema : Schema,
+  limits : DecodeLimits,
+  registry~ : Map[String, Schema] = Map([]),
+) -> Datum raise SchemaError {
+  decode_datum_limited_inner(dec, schema, limits, 0, registry)
+}
+
+///|
+/// Decodes a complete Avro binary datum while enforcing DecodeLimits.
+pub fn decode_datum_with_limits(
+  schema : Schema,
+  data : Bytes,
+  limits : DecodeLimits,
+  registry~ : Map[String, Schema] = Map([]),
+) -> Datum raise SchemaError {
+  let dec = @codec.Decoder::new(data)
+  let val = decode_datum_from_with_limits(dec, schema, limits, registry~)
+  dec.ensure_eof() catch {
+    e => raise DecodeError(codec_err_msg(e))
+  }
+  val
 }

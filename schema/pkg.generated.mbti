@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "Hhsqoo/avro_ipc/schema"
 
 import {
@@ -8,9 +8,21 @@ import {
 }
 
 // Values
+pub const SINGLE_OBJECT_MAGIC_0 : Byte = b'\xC3'
+
+pub const SINGLE_OBJECT_MAGIC_1 : Byte = b'\x01'
+
+pub fn datum_from_json(Schema, @json.Json, registry? : Map[String, Schema]) -> Datum raise SchemaError
+
+pub fn datum_to_json(Schema, Datum, registry? : Map[String, Schema]) -> @json.Json raise SchemaError
+
 pub fn decode_datum(Schema, Bytes, registry? : Map[String, Schema]) -> Datum raise SchemaError
 
 pub fn decode_datum_from(@codec.Decoder, Schema, registry? : Map[String, Schema]) -> Datum raise SchemaError
+
+pub fn decode_datum_from_with_limits(@codec.Decoder, Schema, DecodeLimits, registry? : Map[String, Schema]) -> Datum raise SchemaError
+
+pub fn decode_datum_with_limits(Schema, Bytes, DecodeLimits, registry? : Map[String, Schema]) -> Datum raise SchemaError
 
 pub fn decode_resolved(Schema, Schema, Bytes, writer_registry? : Map[String, Schema], reader_registry? : Map[String, Schema]) -> Datum raise SchemaError
 
@@ -18,11 +30,21 @@ pub fn decode_resolved_fields_from(@codec.Decoder, Array[FieldSchema], Array[Fie
 
 pub fn decode_resolved_from(@codec.Decoder, Schema, Schema, writer_registry? : Map[String, Schema], reader_registry? : Map[String, Schema]) -> Datum raise SchemaError
 
+pub fn decode_single_object(Bytes, (UInt64) -> Schema?, registry? : Map[String, Schema], limits? : DecodeLimits) -> (UInt64, Datum) raise SchemaError
+
 pub fn encode_datum(Schema, Datum, registry? : Map[String, Schema]) -> Bytes raise SchemaError
 
 pub fn encode_datum_into(@codec.Encoder, Schema, Datum, registry? : Map[String, Schema]) -> Unit raise SchemaError
 
+pub fn encode_single_object(Schema, Datum, registry? : Map[String, Schema]) -> Bytes raise SchemaError
+
 pub fn field_to_json(FieldSchema, Map[String, Bool], String?) -> @json.Json
+
+pub fn fingerprint_crc64(Schema, registry? : Map[String, Schema]) -> UInt64
+
+pub fn fingerprint_md5(Schema, registry? : Map[String, Schema]) -> Bytes
+
+pub fn fingerprint_sha256(Schema, registry? : Map[String, Schema]) -> Bytes
 
 pub fn is_valid_avro_name(String) -> Bool
 
@@ -50,9 +72,15 @@ pub fn split_fullname(String, String?, String?) -> (String, String?, String) rai
 
 pub fn string_to_utf8_bytes(String) -> Bytes
 
+pub fn to_canonical_json(Schema, registry? : Map[String, Schema]) -> String
+
 pub fn unqualified_name(String) -> String
 
+pub fn unwrap_logical(Schema) -> Schema
+
 pub fn utf8_bytes_to_string(Bytes) -> String raise SchemaError
+
+pub fn validate_logical_datum(Schema, Datum, registry? : Map[String, Schema]) -> Unit raise SchemaError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -88,6 +116,15 @@ pub(all) enum Datum {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DecodeLimits {
+  max_nesting_depth : Int32
+  max_collection_items : Int32
+  max_bytes_length : Int32
+}
+pub fn DecodeLimits::default() -> Self
+pub fn DecodeLimits::unlimited() -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) struct EnumSchema {
   name : String
   ns : String?
@@ -119,6 +156,20 @@ pub(all) struct FixedSchema {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum LogicalType {
+  Date
+  TimeMillis
+  TimeMicros
+  TimestampMillis
+  TimestampMicros
+  LocalTimestampMillis
+  LocalTimestampMicros
+  Uuid
+  Decimal(Int32, Int32)
+  Duration
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct RecordSchema {
   name : String
   ns : String?
@@ -146,6 +197,7 @@ pub(all) enum Schema {
   Union(Array[Schema])
   Fixed(FixedSchema)
   NamedRef(String)
+  Logical(LogicalType, Schema)
 }
 
 // Type aliases

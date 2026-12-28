@@ -76,6 +76,99 @@ pub(all) enum Schema {
   Union(Array[Schema])
   Fixed(FixedSchema)
   NamedRef(String)
+  Logical(LogicalType, Schema)
+}
+
+///|
+/// Apache Avro 1.12.0 standard logical types.
+#derive(Eq, Debug)
+pub(all) enum LogicalType {
+  Date
+  TimeMillis
+  TimeMicros
+  TimestampMillis
+  TimestampMicros
+  LocalTimestampMillis
+  LocalTimestampMicros
+  Uuid
+  Decimal(Int32, Int32)
+  Duration
+}
+
+///|
+/// Strips any LogicalType wrapper to obtain the underlying wire Schema.
+pub fn unwrap_logical(s : Schema) -> Schema {
+  match s {
+    Logical(_, inner) => unwrap_logical(inner)
+    other => other
+  }
+}
+
+///|
+fn max_decimal_precision_for_fixed(size : Int32) -> Int32 {
+  // floor(log10(2^(8*size - 1) - 1)) ~= floor((8*size - 1) * 0.3010299956639812)
+  let bits = 8 * size - 1
+  (bits.to_double() * 0.3010299956639812).to_int()
+}
+
+///|
+fn apply_logical_type(obj : Map[String, Json], base : Schema) -> Schema {
+  let lt_name = match obj.get("logicalType") {
+    Some(Json::String(s)) => s
+    _ => return base
+  }
+  match (lt_name, base) {
+    ("date", Int) => Logical(Date, base)
+    ("time-millis", Int) => Logical(TimeMillis, base)
+    ("time-micros", Long) => Logical(TimeMicros, base)
+    ("timestamp-millis", Long) => Logical(TimestampMillis, base)
+    ("timestamp-micros", Long) => Logical(TimestampMicros, base)
+    ("local-timestamp-millis", Long) => Logical(LocalTimestampMillis, base)
+    ("local-timestamp-micros", Long) => Logical(LocalTimestampMicros, base)
+    ("uuid", String) => Logical(Uuid, base)
+    ("duration", Fixed(f)) =>
+      if f.size == 12 {
+        Logical(Duration, base)
+      } else {
+        base
+      }
+    ("decimal", Bytes) | ("decimal", Fixed(_)) => {
+      let precision = match obj.get("precision") {
+        Some(Json::Number(n, ..)) => {
+          let i = n.to_int()
+          if i <= 0 || i.to_double() != n {
+            return base
+          }
+          i
+        }
+        _ => return base
+      }
+      let scale = match obj.get("scale") {
+        Some(Json::Number(n, ..)) => {
+          let i = n.to_int()
+          if i < 0 || i.to_double() != n {
+            return base
+          }
+          i
+        }
+        None => 0
+        _ => return base
+      }
+      if scale > precision {
+        return base
+      }
+      match base {
+        Fixed(f) =>
+          if precision > max_decimal_precision_for_fixed(f.size) {
+            return base
+          }
+        _ => ()
+      }
+      Logical(Decimal(precision, scale), base)
+    }
+    // Avro 1.12.0 spec: unknown or invalid logical types MUST be ignored.
+    _ => base
+  }
 }
 
 ///|
@@ -314,14 +407,14 @@ fn parse_schema_inner(
         _ => raise InvalidSchema("schema object missing string 'type'")
       }
       match type_val {
-        "null" => Null
-        "boolean" => Boolean
-        "int" => Int
-        "long" => Long
-        "float" => Float
-        "double" => Double
-        "bytes" => Bytes
-        "string" => String
+        "null" => apply_logical_type(obj, Null)
+        "boolean" => apply_logical_type(obj, Boolean)
+        "int" => apply_logical_type(obj, Int)
+        "long" => apply_logical_type(obj, Long)
+        "float" => apply_logical_type(obj, Float)
+        "double" => apply_logical_type(obj, Double)
+        "bytes" => apply_logical_type(obj, Bytes)
+        "string" => apply_logical_type(obj, String)
         "array" => {
           let items_json = match obj.get("items") {
             Some(v) => v
@@ -424,8 +517,9 @@ fn parse_schema_inner(
             aliases,
             size,
           })
-          registry[fullname] = schema
-          schema
+          let final_schema = apply_logical_type(obj, schema)
+          registry[fullname] = final_schema
+          final_schema
         }
         "record" | "error" => {
           let is_error = type_val == "error"
@@ -537,6 +631,7 @@ fn union_branch_key(s : Schema) -> String {
     Fixed(f) => "named:\{f.fullname}"
     NamedRef(n) => "named:\{n}"
     Union(_) => "union"
+    Logical(_, inner) => union_branch_key(inner)
   }
 }
 
@@ -592,6 +687,39 @@ pub fn schema_to_json(
   enclosing_ns : String?,
 ) -> Json {
   match s {
+    Logical(lt, inner) => {
+      let base_json = schema_to_json(inner, known_names, enclosing_ns)
+      let obj : Map[String, Json] = match base_json {
+        Json::Object(o) => o
+        Json::String(t) => {
+          let m : Map[String, Json] = Map([])
+          m["type"] = Json::string(t)
+          m
+        }
+        other => return other
+      }
+      match lt {
+        Date => obj["logicalType"] = Json::string("date")
+        TimeMillis => obj["logicalType"] = Json::string("time-millis")
+        TimeMicros => obj["logicalType"] = Json::string("time-micros")
+        TimestampMillis => obj["logicalType"] = Json::string("timestamp-millis")
+        TimestampMicros => obj["logicalType"] = Json::string("timestamp-micros")
+        LocalTimestampMillis =>
+          obj["logicalType"] = Json::string("local-timestamp-millis")
+        LocalTimestampMicros =>
+          obj["logicalType"] = Json::string("local-timestamp-micros")
+        Uuid => obj["logicalType"] = Json::string("uuid")
+        Duration => obj["logicalType"] = Json::string("duration")
+        Decimal(p, sc) => {
+          obj["logicalType"] = Json::string("decimal")
+          obj["precision"] = Json::number(p.to_double())
+          if sc != 0 {
+            obj["scale"] = Json::number(sc.to_double())
+          }
+        }
+      }
+      Json::object(obj)
+    }
     Null => Json::string("null")
     Boolean => Json::string("boolean")
     Int => Json::string("int")
