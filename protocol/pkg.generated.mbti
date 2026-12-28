@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "Hhsqoo/avro_ipc/protocol"
 
 import {
@@ -7,6 +7,10 @@ import {
 }
 
 // Values
+pub fn check_protocol_compatibility(Protocol, Protocol) -> Array[CompatibilityIssue]
+
+pub fn check_schema_compatibility(@schema.Schema, @schema.Schema, writer_registry? : Map[String, @schema.Schema], reader_registry? : Map[String, @schema.Schema]) -> Array[CompatibilityIssue]
+
 pub fn parse_protocol(String) -> Protocol raise ProtocolError
 
 // Errors
@@ -18,6 +22,25 @@ pub(all) suberror ProtocolError {
 }
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CompatibilityIssue {
+  kind : CompatibilityIssueKind
+  path : String
+  message : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CompatibilityIssueKind {
+  TypeMismatch
+  MissingDefault
+  NameMismatch
+  FixedSizeMismatch
+  MissingEnumSymbol
+  UnionBranchIncompatible
+  MissingMessage
+  OneWayMismatch
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Message {
   name : String

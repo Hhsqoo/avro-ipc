@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "Hhsqoo/avro_ipc/framing"
 
 import {
@@ -10,11 +10,17 @@ pub fn decode_frame(Bytes) -> Bytes raise FramingError
 
 pub fn decode_frame_from(Bytes, Int32) -> (Bytes, Int32) raise FramingError
 
+pub fn decode_frame_from_with_limits(Bytes, Int32, FrameLimits) -> (Bytes, Int32) raise FramingError
+
+pub fn decode_frame_with_limits(Bytes, FrameLimits) -> Bytes raise FramingError
+
 pub fn encode_frame(Bytes) -> Bytes
 
 pub fn encode_frame_buffers(Array[Bytes]) -> Bytes
 
 pub fn encode_frame_chunked(Bytes, Int32) -> Bytes raise FramingError
+
+pub fn try_decode_frame_with_limits(Bytes, Int32, FrameLimits) -> PartialFrameResult raise FramingError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -25,9 +31,24 @@ pub(all) suberror FramingError {
   TruncatedPayload(Int32, Int32)
   MissingTerminator
   TrailingData(Int32)
+  FrameLimitExceeded(String)
 }
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct FrameLimits {
+  max_frame_bytes : Int32
+  max_chunk_bytes : Int32
+  max_chunks : Int32
+}
+pub fn FrameLimits::default() -> Self
+pub fn FrameLimits::unlimited() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PartialFrameResult {
+  Complete(Bytes, Int32)
+  NeedMoreBytes(Int32)
+}
 
 // Type aliases
 

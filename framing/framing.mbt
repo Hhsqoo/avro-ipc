@@ -8,6 +8,7 @@ pub(all) suberror FramingError {
   TruncatedPayload(Int32, Int32)
   MissingTerminator
   TrailingData(Int32)
+  FrameLimitExceeded(String)
 }
 
 ///|
@@ -118,4 +119,161 @@ pub fn decode_frame(data : Bytes) -> Bytes raise FramingError {
     raise TrailingData(data.length() - end_pos)
   }
   payload
+}
+
+///|
+/// Safety limits for decoding Avro length-prefixed frames from untrusted streams.
+#derive(Eq, Debug)
+pub(all) struct FrameLimits {
+  max_frame_bytes : Int32
+  max_chunk_bytes : Int32
+  max_chunks : Int32
+}
+
+///|
+/// Default frame limits: 16 MiB total frame, 4 MiB per chunk, 4096 chunks max.
+pub fn FrameLimits::default() -> FrameLimits {
+  {
+    max_frame_bytes: 16 * 1024 * 1024,
+    max_chunk_bytes: 4 * 1024 * 1024,
+    max_chunks: 4096,
+  }
+}
+
+///|
+/// High frame limits for large trusted payloads.
+pub fn FrameLimits::unlimited() -> FrameLimits {
+  {
+    max_frame_bytes: 256 * 1024 * 1024,
+    max_chunk_bytes: 64 * 1024 * 1024,
+    max_chunks: 65536,
+  }
+}
+
+///|
+/// Result of incremental frame decoding on a streaming byte buffer.
+#derive(Eq, Debug)
+pub(all) enum PartialFrameResult {
+  Complete(Bytes, Int32)
+  NeedMoreBytes(Int32)
+}
+
+///|
+/// Decodes a framed Avro message starting at start_offset while enforcing FrameLimits.
+pub fn decode_frame_from_with_limits(
+  data : Bytes,
+  start_offset : Int32,
+  limits : FrameLimits,
+) -> (Bytes, Int32) raise FramingError {
+  let out = Buffer(capacity=64)
+  let mut pos = start_offset
+  let mut total_bytes = 0
+  let mut chunk_count = 0
+  while true {
+    if pos == data.length() {
+      raise MissingTerminator
+    }
+    if data.length() - pos < 4 {
+      raise TruncatedHeader(data.length() - pos)
+    }
+    let len = read_i32_be(data, pos)
+    pos += 4
+    if len < 0 {
+      raise InvalidBufferLength(len)
+    }
+    if len == 0 {
+      return (out.to_bytes(), pos)
+    }
+    chunk_count += 1
+    if chunk_count > limits.max_chunks {
+      raise FrameLimitExceeded(
+        "chunk count \{chunk_count} exceeds max_chunks \{limits.max_chunks}",
+      )
+    }
+    if len > limits.max_chunk_bytes {
+      raise FrameLimitExceeded(
+        "chunk length \{len} exceeds max_chunk_bytes \{limits.max_chunk_bytes}",
+      )
+    }
+    if total_bytes.to_int64() + len.to_int64() >
+      limits.max_frame_bytes.to_int64() {
+      raise FrameLimitExceeded(
+        "frame size exceeds max_frame_bytes \{limits.max_frame_bytes}",
+      )
+    }
+    if data.length() - pos < len {
+      raise TruncatedPayload(len, data.length() - pos)
+    }
+    out.write_bytesview(data[pos:pos + len])
+    pos += len
+    total_bytes += len
+  }
+  (out.to_bytes(), pos)
+}
+
+///|
+/// Decodes a complete framed Avro message while enforcing FrameLimits.
+pub fn decode_frame_with_limits(
+  data : Bytes,
+  limits : FrameLimits,
+) -> Bytes raise FramingError {
+  let (payload, end_pos) = decode_frame_from_with_limits(data, 0, limits)
+  if end_pos != data.length() {
+    raise TrailingData(data.length() - end_pos)
+  }
+  payload
+}
+
+///|
+/// Attempts to decode a single Avro frame from a streaming buffer starting at start_offset.
+/// Returns NeedMoreBytes(hint) when the buffer is incomplete, or raises immediately on
+/// negative lengths or FrameLimits violations before allocating large buffers.
+pub fn try_decode_frame_with_limits(
+  data : Bytes,
+  start_offset : Int32,
+  limits : FrameLimits,
+) -> PartialFrameResult raise FramingError {
+  let out = Buffer(capacity=64)
+  let mut pos = start_offset
+  let mut total_bytes = 0
+  let mut chunk_count = 0
+  while true {
+    let rem = data.length() - pos
+    if rem < 4 {
+      return NeedMoreBytes(4 - rem)
+    }
+    let len = read_i32_be(data, pos)
+    pos += 4
+    if len < 0 {
+      raise InvalidBufferLength(len)
+    }
+    if len == 0 {
+      return Complete(out.to_bytes(), pos)
+    }
+    chunk_count += 1
+    if chunk_count > limits.max_chunks {
+      raise FrameLimitExceeded(
+        "chunk count \{chunk_count} exceeds max_chunks \{limits.max_chunks}",
+      )
+    }
+    if len > limits.max_chunk_bytes {
+      raise FrameLimitExceeded(
+        "chunk length \{len} exceeds max_chunk_bytes \{limits.max_chunk_bytes}",
+      )
+    }
+    if total_bytes.to_int64() + len.to_int64() >
+      limits.max_frame_bytes.to_int64() {
+      raise FrameLimitExceeded(
+        "frame size exceeds max_frame_bytes \{limits.max_frame_bytes}",
+      )
+    }
+    let avail = data.length() - pos
+    if avail < len {
+      return NeedMoreBytes(len - avail)
+    }
+    out.write_bytesview(data[pos:pos + len])
+    pos += len
+    total_bytes += len
+  }
+  NeedMoreBytes(4)
 }
