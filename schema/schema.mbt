@@ -1,4 +1,5 @@
 ///|
+/// Errors produced while parsing Avro schemas or encoding, decoding, and resolving data.
 #derive(Eq, Debug)
 pub(all) suberror SchemaError {
   InvalidJson(String)
@@ -13,6 +14,7 @@ pub(all) suberror SchemaError {
 }
 
 ///|
+/// Definition of a record field, including its schema, documentation, default value, sort order, and aliases.
 #derive(Eq, Debug)
 pub(all) struct FieldSchema {
   name : String
@@ -24,6 +26,7 @@ pub(all) struct FieldSchema {
 }
 
 ///|
+/// Definition of a named Avro record with ordered fields; `is_error` marks an error record.
 #derive(Eq, Debug)
 pub(all) struct RecordSchema {
   name : String
@@ -36,6 +39,7 @@ pub(all) struct RecordSchema {
 }
 
 ///|
+/// Definition of a named Avro enum, its ordered symbols, and an optional default symbol.
 #derive(Eq, Debug)
 pub(all) struct EnumSchema {
   name : String
@@ -48,6 +52,7 @@ pub(all) struct EnumSchema {
 }
 
 ///|
+/// Definition of a named Avro fixed type whose values contain exactly `size` bytes.
 #derive(Eq, Debug)
 pub(all) struct FixedSchema {
   name : String
@@ -59,6 +64,8 @@ pub(all) struct FixedSchema {
 }
 
 ///|
+/// An Avro schema representing a primitive, complex, named, or logical type.
+/// `NamedRef` refers to a named type by its full name and is resolved through a type registry.
 #derive(Eq, Debug)
 pub(all) enum Schema {
   Null
@@ -172,6 +179,8 @@ fn apply_logical_type(obj : Map[String, Json], base : Schema) -> Schema {
 }
 
 ///|
+/// Returns whether `s` is a valid unqualified Avro name: an ASCII letter or underscore,
+/// followed by ASCII letters, digits, or underscores.
 pub fn is_valid_avro_name(s : String) -> Bool {
   if s.length() == 0 {
     return false
@@ -271,6 +280,7 @@ pub fn split_fullname(
 }
 
 ///|
+/// Returns the part of a name after its last dot, or the original name if it contains no dot.
 pub fn unqualified_name(name : String) -> String {
   let mut last_dot = -1
   for i in 0..<name.length() {
@@ -361,6 +371,8 @@ fn resolve_type_name(
 }
 
 ///|
+/// Parses an Avro schema from a JSON value, using `enclosing_ns` for unqualified names.
+/// Named types defined during parsing are added to the supplied `registry`.
 pub fn parse_schema_json(
   j : Json,
   enclosing_ns~ : String? = None,
@@ -566,6 +578,8 @@ fn parse_schema_inner(
 }
 
 ///|
+/// Parses the JSON array of fields for a record, rejecting invalid or duplicate field names.
+/// `in_progress` tracks named types currently being defined so recursive references can be resolved.
 pub fn parse_record_fields(
   fields_json : Array[Json],
   enclosing_ns : String?,
@@ -636,12 +650,15 @@ fn union_branch_key(s : Schema) -> String {
 }
 
 ///|
+/// Parses an Avro schema from JSON text.
 pub fn parse_schema(text : String) -> Schema raise SchemaError {
   let j = @json.parse(text) catch { _ => raise InvalidJson("invalid JSON") }
   parse_schema_json(j)
 }
 
 ///|
+/// Parses an Avro schema from JSON text and also returns the registry of named types
+/// indexed by full name, which can be used to resolve named references.
 pub fn parse_schema_with_registry(
   text : String,
 ) -> (Schema, Map[String, Schema]) raise SchemaError {
@@ -652,6 +669,8 @@ pub fn parse_schema_with_registry(
 }
 
 ///|
+/// Resolves a `NamedRef` through `registry` and returns any other schema unchanged.
+/// Raises `UnknownType` if the referenced name is not registered.
 pub fn resolve_ref(
   s : Schema,
   registry : Map[String, Schema],
@@ -681,6 +700,9 @@ fn format_name_for_ns(
 }
 
 ///|
+/// Converts a schema to JSON, emitting references for previously written named types.
+/// `known_names` is updated as named types are emitted, and `enclosing_ns` determines
+/// how qualified and unqualified names are written.
 pub fn schema_to_json(
   s : Schema,
   known_names : Map[String, Bool],
@@ -874,6 +896,8 @@ pub fn schema_to_json(
 }
 
 ///|
+/// Converts a record field and its optional attributes to JSON, tracking previously written
+/// named types in `known_names`.
 pub fn field_to_json(
   f : FieldSchema,
   known_names : Map[String, Bool],

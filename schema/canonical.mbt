@@ -3,6 +3,7 @@
 pub const SINGLE_OBJECT_MAGIC_0 : Byte = b'\xC3'
 
 ///|
+/// Second byte (`0x01`) of the Avro Single-Object Encoding magic header.
 pub const SINGLE_OBJECT_MAGIC_1 : Byte = b'\x01'
 
 ///|

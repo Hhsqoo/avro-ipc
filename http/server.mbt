@@ -1,4 +1,5 @@
 ///|
+/// HTTP content type used for binary Avro RPC messages: `avro/binary`.
 pub let avro_content_type : String = "avro/binary"
 
 ///|
@@ -33,16 +34,21 @@ pub async fn AvroHttpServer::bind(
 }
 
 ///|
+/// Returns the local TCP port on which this HTTP server is listening.
 pub fn AvroHttpServer::port(self : AvroHttpServer) -> Int32 {
   self.http_server.addr.port()
 }
 
 ///|
+/// Closes the underlying HTTP server.
 pub fn AvroHttpServer::close(self : AvroHttpServer) -> Unit {
   self.http_server.close()
 }
 
 ///|
+/// Serves stateless Avro RPC requests over HTTP POST in a fresh server session per request.
+/// Responds with 413 for oversized bodies, 400 for framing or protocol errors,
+/// and 405 for methods other than POST.
 pub async fn AvroHttpServer::serve_forever(self : AvroHttpServer) -> Unit {
   let rpc_server = self.rpc_server
   let chunk_size = self.chunk_size

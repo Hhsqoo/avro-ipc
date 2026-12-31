@@ -8,6 +8,9 @@ pub(all) suberror ProtocolError {
 }
 
 ///|
+/// An RPC message declaration containing request fields, response and error schemas,
+/// and whether the message is one-way. `effective_errors` adds the system-error string
+/// to the declared application errors.
 #derive(Eq, Debug)
 pub(all) struct Message {
   name : String
@@ -36,16 +39,19 @@ pub(all) struct Protocol {
 }
 
 ///|
+/// Returns the protocol's MD5 digest as a lowercase hexadecimal string.
 pub fn Protocol::md5_hex(self : Protocol) -> String {
   @codec.bytes_to_hex(self.md5)
 }
 
 ///|
+/// Looks up a message by name, returning `None` if the protocol does not declare it.
 pub fn Protocol::get_message(self : Protocol, name : String) -> Message? {
   self.messages.get(name)
 }
 
 ///|
+/// Returns the stored canonical JSON representation of this protocol.
 pub fn Protocol::to_json_string(self : Protocol) -> String {
   self.json_text
 }
@@ -297,16 +303,19 @@ pub struct ProtocolCache {
 }
 
 ///|
+/// Creates an empty protocol cache.
 pub fn ProtocolCache::new() -> ProtocolCache {
   { by_hash: Map([]), }
 }
 
 ///|
+/// Caches a protocol under its own MD5 digest, replacing any existing entry for that digest.
 pub fn ProtocolCache::put(self : ProtocolCache, proto : Protocol) -> Unit {
   self.by_hash[proto.md5_hex()] = proto
 }
 
 ///|
+/// Caches a protocol under an explicitly supplied hash, replacing any existing entry for that hash.
 pub fn ProtocolCache::put_with_hash(
   self : ProtocolCache,
   hash : Bytes,
@@ -316,16 +325,19 @@ pub fn ProtocolCache::put_with_hash(
 }
 
 ///|
+/// Returns the protocol cached under `hash`, or `None` if no entry exists.
 pub fn ProtocolCache::get(self : ProtocolCache, hash : Bytes) -> Protocol? {
   self.by_hash.get(@codec.bytes_to_hex(hash))
 }
 
 ///|
+/// Returns whether the cache contains a protocol stored under `hash`.
 pub fn ProtocolCache::contains(self : ProtocolCache, hash : Bytes) -> Bool {
   self.by_hash.contains(@codec.bytes_to_hex(hash))
 }
 
 ///|
+/// Returns the number of entries in the protocol cache.
 pub fn ProtocolCache::size(self : ProtocolCache) -> Int32 {
   self.by_hash.length()
 }

@@ -59,6 +59,10 @@ fn schemas_exact_match(
 }
 
 ///|
+/// Checks whether a reader schema may be used to read data written with a writer schema,
+/// including numeric promotions, string/bytes conversions, and named-type aliases.
+/// Returns true if either schema resolves to a union; union compatibility is checked
+/// per value during decoding. Record field compatibility is likewise deferred to decoding.
 pub fn schemas_match(
   writer : Schema,
   reader : Schema,
@@ -99,6 +103,9 @@ fn find_reader_field_for_writer(
 }
 
 ///|
+/// Decodes record fields using the writer schema and resolves them against the reader fields.
+/// Matches fields by name or reader alias, skips unmatched writer fields, and fills missing
+/// reader fields from their defaults, raising `ResolutionError` when a required field is absent.
 pub fn decode_resolved_fields_from(
   dec : @codec.Decoder,
   writer_fields : Array[FieldSchema],
@@ -142,6 +149,8 @@ pub fn decode_resolved_fields_from(
 }
 
 ///|
+/// Decodes one datum written with `writer` from the current decoder position and resolves
+/// it into the form expected by `reader`, without requiring the input to end after that datum.
 pub fn decode_resolved_from(
   dec : @codec.Decoder,
   writer : Schema,
@@ -436,6 +445,8 @@ pub fn decode_resolved_from(
 }
 
 ///|
+/// Decodes a complete binary datum with schema resolution from `writer` to `reader`,
+/// raising a decoding error if trailing bytes remain.
 pub fn decode_resolved(
   writer : Schema,
   reader : Schema,

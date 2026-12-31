@@ -12,6 +12,9 @@ fn codec_err_msg(e : @codec.CodecError) -> String {
 }
 
 ///|
+/// A generic Avro data value.
+/// Enums store their symbol name, records map field names to values, and unions store
+/// the zero-based branch index together with the selected branch value.
 #derive(Eq, Debug)
 pub(all) enum Datum {
   Null
@@ -82,6 +85,9 @@ fn iso8859_1_string_to_bytes(s : String) -> Bytes raise SchemaError {
 }
 
 ///|
+/// Converts an Avro field's JSON default value into a `Datum` for the given schema.
+/// Union defaults use the first branch; bytes and fixed defaults map each character
+/// in the range U+0000 through U+00FF to one byte.
 pub fn json_default_to_datum(
   schema : Schema,
   j : Json,
@@ -160,6 +166,8 @@ pub fn json_default_to_datum(
 }
 
 ///|
+/// Appends the Avro binary encoding of `datum` to `enc` according to `schema`,
+/// resolving named references through `registry`.
 pub fn encode_datum_into(
   enc : @codec.Encoder,
   schema : Schema,
@@ -245,6 +253,7 @@ pub fn encode_datum_into(
 }
 
 ///|
+/// Encodes a single datum as Avro binary data and returns the resulting bytes.
 pub fn encode_datum(
   schema : Schema,
   datum : Datum,
@@ -256,6 +265,7 @@ pub fn encode_datum(
 }
 
 ///|
+/// Decodes one datum from the current decoder position, leaving any following data unread.
 pub fn decode_datum_from(
   dec : @codec.Decoder,
   schema : Schema,
@@ -428,6 +438,7 @@ pub fn decode_datum_from(
 }
 
 ///|
+/// Decodes a single datum from `data` and raises a decoding error if trailing bytes remain.
 pub fn decode_datum(
   schema : Schema,
   data : Bytes,
@@ -442,6 +453,7 @@ pub fn decode_datum(
 }
 
 ///|
+/// Advances the decoder past one encoded datum without returning its value.
 pub fn skip_datum(
   dec : @codec.Decoder,
   schema : Schema,
@@ -560,6 +572,7 @@ pub fn skip_datum(
 }
 
 ///|
+/// Decodes UTF-8 bytes into a string, raising `ResolutionError` for malformed UTF-8.
 pub fn utf8_bytes_to_string(b : Bytes) -> String raise SchemaError {
   @utf8.decode(b) catch {
     _ => raise ResolutionError("bytes value is not valid UTF-8")
@@ -567,6 +580,7 @@ pub fn utf8_bytes_to_string(b : Bytes) -> String raise SchemaError {
 }
 
 ///|
+/// Encodes a string as UTF-8 bytes.
 pub fn string_to_utf8_bytes(s : String) -> Bytes {
   @utf8.encode(s)
 }

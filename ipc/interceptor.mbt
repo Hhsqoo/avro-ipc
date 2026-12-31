@@ -22,6 +22,8 @@ pub struct ServerInterceptor {
 }
 
 ///|
+/// Creates a server interceptor from optional hooks; omitted hooks perform no action.
+/// `before_call` may return an error message to reject the call before dispatch.
 pub fn ServerInterceptor::new(
   before_call~ : ((RpcContext) -> String?)? = None,
   after_call~ : ((RpcContext, CallOutcome) -> Unit)? = None,
@@ -38,6 +40,8 @@ pub struct ClientInterceptor {
 }
 
 ///|
+/// Creates a client interceptor with optional hooks for modifying request metadata before sending
+/// and observing the result after the call completes.
 pub fn ClientInterceptor::new(
   before_send~ : ((String, Map[String, Bytes]) -> Unit)? = None,
   after_receive~ : ((String, CallResponse?) -> Unit)? = None,
@@ -60,6 +64,7 @@ pub(all) struct SessionMetrics {
 }
 
 ///|
+/// Creates a set of session metrics with every counter initialized to zero.
 pub fn SessionMetrics::new() -> SessionMetrics {
   {
     calls_total: 0L,
@@ -74,6 +79,7 @@ pub fn SessionMetrics::new() -> SessionMetrics {
 }
 
 ///|
+/// Returns an independent copy of the current metric values.
 pub fn SessionMetrics::snapshot(self : SessionMetrics) -> SessionMetrics {
   {
     calls_total: self.calls_total,

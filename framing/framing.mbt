@@ -62,6 +62,8 @@ pub fn encode_frame_chunked(
 }
 
 ///|
+/// Encodes multiple buffers as a single Avro frame terminated by a zero-length header.
+/// Each non-empty buffer is prefixed with its big-endian 32-bit length; empty buffers are omitted.
 pub fn encode_frame_buffers(buffers : Array[Bytes]) -> Bytes {
   let mut total = 4
   for b in buffers {
@@ -81,6 +83,8 @@ pub fn encode_frame_buffers(buffers : Array[Bytes]) -> Bytes {
 }
 
 ///|
+/// Decodes one Avro frame starting at `start_offset` and returns the concatenated payload
+/// together with the offset immediately after the frame terminator.
 pub fn decode_frame_from(
   data : Bytes,
   start_offset : Int32,

@@ -1,4 +1,6 @@
 ///|
+/// An Avro RPC request with binary metadata, a message name, and parameters keyed by field name.
+/// An empty message name denotes a ping.
 #derive(Eq, Debug)
 pub(all) struct CallRequest {
   meta : Map[String, Bytes]
@@ -7,6 +9,8 @@ pub(all) struct CallRequest {
 }
 
 ///|
+/// An Avro RPC response containing metadata and either a success value or,
+/// when `is_error` is true, an error union value.
 #derive(Eq, Debug)
 pub(all) struct CallResponse {
   meta : Map[String, Bytes]
@@ -15,6 +19,7 @@ pub(all) struct CallResponse {
 }
 
 ///|
+/// Appends RPC metadata to `enc` as an Avro map from strings to bytes.
 pub fn encode_meta_into(
   enc : @codec.Encoder,
   meta : Map[String, Bytes],
@@ -33,6 +38,7 @@ pub fn encode_meta_into(
 }
 
 ///|
+/// Reads an Avro metadata map from the current decoder position.
 pub fn decode_meta_from(
   dec : @codec.Decoder,
 ) -> Map[String, Bytes] raise IpcError {
@@ -58,6 +64,8 @@ pub fn decode_meta_from(
 }
 
 ///|
+/// Appends an RPC request to `enc`, encoding parameters in the order declared by the protocol.
+/// A ping with an empty message name writes only metadata and the empty name.
 pub fn encode_call_request_into(
   enc : @codec.Encoder,
   proto : @protocol.Protocol,
@@ -113,6 +121,8 @@ pub fn encode_call_request_into(
 }
 
 ///|
+/// Reads an RPC request written with `writer_proto` and resolves its parameters against `reader_proto`,
+/// without requiring the input to end after the request.
 pub fn decode_call_request_from(
   dec : @codec.Decoder,
   writer_proto : @protocol.Protocol,
@@ -147,6 +157,8 @@ pub fn decode_call_request_from(
 }
 
 ///|
+/// Appends an RPC response to `enc`, using the message's response schema for success
+/// or its effective error union for an error.
 pub fn encode_call_response_into(
   enc : @codec.Encoder,
   proto : @protocol.Protocol,
@@ -171,6 +183,8 @@ pub fn encode_call_response_into(
 }
 
 ///|
+/// Appends an error response whose payload is a system-error string, encoded as branch zero
+/// of the Avro error union.
 pub fn encode_system_error_response_into(
   enc : @codec.Encoder,
   meta : Map[String, Bytes],
@@ -184,6 +198,8 @@ pub fn encode_system_error_response_into(
 }
 
 ///|
+/// Reads an RPC response and resolves its success value or error from the writer's message
+/// to the reader's message, rejecting any error flag other than `0x00` or `0x01`.
 pub fn decode_call_response_from(
   dec : @codec.Decoder,
   writer_proto : @protocol.Protocol,

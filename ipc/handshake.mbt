@@ -1,4 +1,5 @@
 ///|
+/// Errors produced by Avro IPC handshakes, message encoding and decoding, framing, and request handling.
 #derive(Eq, Debug)
 pub(all) suberror IpcError {
   InvalidHashLength(Int32)
@@ -13,6 +14,9 @@ pub(all) suberror IpcError {
 }
 
 ///|
+/// Result of an Avro IPC handshake: `Both` means the client and server protocol hashes agree,
+/// `Client` means the handshake succeeded but the server returned its different protocol,
+/// and `NoMatch` means the server does not recognize the client protocol.
 #derive(Eq, Debug)
 pub(all) enum HandshakeMatch {
   Both
@@ -21,6 +25,8 @@ pub(all) enum HandshakeMatch {
 }
 
 ///|
+/// Client handshake data containing the client's protocol hash, an optional full client protocol,
+/// the server protocol hash known or anticipated by the client, and optional metadata.
 #derive(Eq, Debug)
 pub(all) struct HandshakeRequest {
   client_hash : Bytes
@@ -30,6 +36,8 @@ pub(all) struct HandshakeRequest {
 }
 
 ///|
+/// Server handshake response containing the match status, an optional server protocol and hash,
+/// and optional metadata.
 #derive(Eq, Debug)
 pub(all) struct HandshakeResponse {
   match_status : HandshakeMatch
@@ -39,6 +47,7 @@ pub(all) struct HandshakeResponse {
 }
 
 ///|
+/// Returns the Avro record schema for `org.apache.avro.ipc.HandshakeRequest`.
 pub fn handshake_request_schema() -> @schema.Schema {
   let md5_schema = @schema.Schema::Fixed({
     name: "MD5",
@@ -99,6 +108,7 @@ pub fn handshake_request_schema() -> @schema.Schema {
 }
 
 ///|
+/// Returns the Avro record schema for `org.apache.avro.ipc.HandshakeResponse`.
 pub fn handshake_response_schema() -> @schema.Schema {
   let md5_schema = @schema.Schema::Fixed({
     name: "MD5",
@@ -200,6 +210,7 @@ fn datum_to_meta(d : @schema.Datum) -> Map[String, Bytes]? raise IpcError {
 }
 
 ///|
+/// Appends a binary handshake request to `enc`, requiring both protocol hashes to be 16 bytes long.
 pub fn encode_handshake_request_into(
   enc : @codec.Encoder,
   req : HandshakeRequest,
@@ -226,6 +237,7 @@ pub fn encode_handshake_request_into(
 }
 
 ///|
+/// Reads a binary handshake request from the current decoder position, leaving any following call data unread.
 pub fn decode_handshake_request_from(
   dec : @codec.Decoder,
 ) -> HandshakeRequest raise IpcError {
@@ -258,6 +270,7 @@ pub fn decode_handshake_request_from(
 }
 
 ///|
+/// Appends a binary handshake response to `enc`; a supplied server hash must be 16 bytes long.
 pub fn encode_handshake_response_into(
   enc : @codec.Encoder,
   resp : HandshakeResponse,
@@ -292,6 +305,7 @@ pub fn encode_handshake_response_into(
 }
 
 ///|
+/// Reads a binary handshake response from the current decoder position, leaving any following response data unread.
 pub fn decode_handshake_response_from(
   dec : @codec.Decoder,
 ) -> HandshakeResponse raise IpcError {

@@ -6,6 +6,8 @@ pub struct AvroHttpClient {
 }
 
 ///|
+/// Creates a stateless HTTP RPC client for the given endpoint URL.
+/// A positive `chunk_size` splits request payloads, and `limits` constrains incoming response frames.
 pub fn AvroHttpClient::new(
   url : String,
   local_protocol : @protocol.Protocol,
@@ -41,6 +43,7 @@ pub fn AvroHttpClient::metrics(self : AvroHttpClient) -> @ipc.SessionMetrics {
 }
 
 ///|
+/// Returns the server protocol if a handshake response has provided its full definition.
 pub fn AvroHttpClient::remote_protocol(
   self : AvroHttpClient,
 ) -> @protocol.Protocol? {
@@ -121,6 +124,7 @@ pub async fn AvroHttpClient::call(
 }
 
 ///|
+/// Sends an Avro ping over HTTP POST, performing the same handshake negotiation as a regular call.
 pub async fn AvroHttpClient::ping(
   self : AvroHttpClient,
 ) -> Unit raise HttpTransportError {

@@ -1,4 +1,6 @@
 ///|
+/// Outcome returned by an RPC handler: a success value, an application error with its
+/// error-union branch index and value, or a system-error message.
 #derive(Eq, Debug)
 pub(all) enum CallOutcome {
   Success(@schema.Datum)
@@ -7,6 +9,8 @@ pub(all) enum CallOutcome {
 }
 
 ///|
+/// Transport-independent Avro RPC server holding the local protocol, cached remote protocols,
+/// message handlers, interceptors, decoding limits, and metrics.
 pub struct RpcServer {
   local_protocol : @protocol.Protocol
   remote_cache : @protocol.ProtocolCache
@@ -24,6 +28,8 @@ pub struct RpcServer {
 }
 
 ///|
+/// Creates an RPC server for `local_protocol`, preloads that protocol into its cache,
+/// and applies the supplied framing and decoding limits.
 pub fn RpcServer::new(
   local_protocol : @protocol.Protocol,
   frame_limits~ : @framing.FrameLimits = @framing.FrameLimits::default(),
@@ -83,6 +89,8 @@ pub fn RpcServer::register_with_meta(
 }
 
 ///|
+/// Caches a remote protocol under its MD5 digest so clients using it can handshake
+/// without transmitting the full protocol.
 pub fn RpcServer::cache_remote_protocol(
   self : RpcServer,
   proto : @protocol.Protocol,
@@ -91,6 +99,8 @@ pub fn RpcServer::cache_remote_protocol(
 }
 
 ///|
+/// Server-side state for processing framed requests. A stateful session remembers the
+/// remote protocol after its initial handshake; a stateless session expects a handshake on every request.
 pub struct ServerSession {
   server : RpcServer
   stateful : Bool
@@ -100,6 +110,9 @@ pub struct ServerSession {
 }
 
 ///|
+/// Creates a stateless server session by default, or a stateful one when `stateful` is true.
+/// A positive `chunk_size` splits response payloads into chunks of at most that many bytes;
+/// `frame_limits` defaults to the server's limits.
 pub fn RpcServer::new_session(
   self : RpcServer,
   stateful~ : Bool = false,
@@ -453,6 +466,8 @@ pub fn ServerSession::handle_framed(
 }
 
 ///|
+/// Result of processing a response frame: the call completed, possibly without a response payload,
+/// or the request must be resent with the full client protocol.
 #derive(Eq, Debug)
 pub(all) enum ClientStep {
   Completed(CallResponse?)
@@ -460,6 +475,8 @@ pub(all) enum ClientStep {
 }
 
 ///|
+/// Transport-independent client state tracking handshakes, the remote protocol,
+/// interceptors, limits, and metrics across RPC calls.
 pub struct ClientSession {
   local_protocol : @protocol.Protocol
   stateful : Bool
@@ -474,6 +491,10 @@ pub struct ClientSession {
 }
 
 ///|
+/// Creates a client session. By default every call includes a handshake; with `stateful=true`,
+/// subsequent calls omit it after a successful handshake.
+/// A positive `chunk_size` splits outgoing payloads, and `max_handshake_retries` limits
+/// automatic retries by `call_with` (negative values are treated as zero).
 pub fn ClientSession::new(
   local_protocol : @protocol.Protocol,
   stateful~ : Bool = false,
@@ -515,6 +536,7 @@ pub fn ClientSession::metrics(self : ClientSession) -> SessionMetrics {
 }
 
 ///|
+/// Returns the server protocol if a handshake response has provided its full definition.
 pub fn ClientSession::remote_protocol(
   self : ClientSession,
 ) -> @protocol.Protocol? {
@@ -522,11 +544,14 @@ pub fn ClientSession::remote_protocol(
 }
 
 ///|
+/// Returns whether a stateful handshake has completed. Stateless sessions keep this flag false.
 pub fn ClientSession::is_handshake_done(self : ClientSession) -> Bool {
   self.handshake_done
 }
 
 ///|
+/// Returns whether `message_name` is a declared one-way message that can be sent
+/// without expecting a response because this stateful session has completed its handshake.
 pub fn ClientSession::is_stateful_one_way_ready(
   self : ClientSession,
   message_name : String,
@@ -541,6 +566,9 @@ pub fn ClientSession::is_stateful_one_way_ready(
 }
 
 ///|
+/// Builds a framed request, adding a handshake unless this is an established stateful session.
+/// Set `include_client_protocol` to include the full client protocol in that handshake.
+/// Interceptors are run by `call_with`, not by this method.
 pub fn ClientSession::build_request_frame(
   self : ClientSession,
   message_name : String,
@@ -576,6 +604,9 @@ pub fn ClientSession::build_request_frame(
 }
 
 ///|
+/// Decodes a framed response within the session's limits and updates handshake state.
+/// Returns `RetryWithProtocol` if the server reports that it does not know the client protocol;
+/// completed pings and one-way messages yield `Completed(None)`.
 pub fn ClientSession::process_response_frame(
   self : ClientSession,
   message_name : String,
@@ -688,6 +719,9 @@ pub fn ClientSession::process_response_frame(
 }
 
 ///|
+/// Performs an RPC call through a synchronous transport callback, running client interceptors
+/// and updating metrics. If the server does not recognize the client protocol, retries with
+/// the full protocol up to the configured limit. Returns `None` for pings and completed one-way calls.
 pub fn ClientSession::call_with(
   self : ClientSession,
   message_name : String,
@@ -794,6 +828,7 @@ pub fn ClientSession::call_with(
 }
 
 ///|
+/// Sends a ping, encoded as an empty message name, through the supplied transport callback.
 pub fn ClientSession::ping_with(
   self : ClientSession,
   transport : (Bytes) -> Bytes? raise IpcError,

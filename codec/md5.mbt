@@ -107,11 +107,13 @@ pub fn md5(data : Bytes) -> Bytes {
 }
 
 ///|
+/// Computes the 16-byte MD5 digest of the UTF-8 encoding of `text`.
 pub fn md5_string(text : String) -> Bytes {
   md5(@utf8.encode(text))
 }
 
 ///|
+/// Converts bytes to a lowercase hexadecimal string with two characters per byte.
 pub fn bytes_to_hex(data : Bytes) -> String {
   let digits = "0123456789abcdef"
   let sb = StringBuilder(capacity=data.length() * 2)

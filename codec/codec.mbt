@@ -18,41 +18,49 @@ pub struct Encoder {
 }
 
 ///|
+/// Creates an empty encoder with an initial buffer capacity of `size_hint` bytes (64 by default).
 pub fn Encoder::new(size_hint~ : Int32 = 64) -> Encoder {
   { buf: Buffer(capacity=size_hint), }
 }
 
 ///|
+/// Returns the bytes written to this encoder so far.
 pub fn Encoder::to_bytes(self : Encoder) -> Bytes {
   self.buf.to_bytes()
 }
 
 ///|
+/// Returns the number of bytes written to this encoder so far.
 pub fn Encoder::length(self : Encoder) -> Int32 {
   self.buf.length()
 }
 
 ///|
+/// Encodes an Avro null value, which occupies zero bytes.
 pub fn Encoder::write_null(self : Encoder) -> Unit {
   ignore(self)
 }
 
 ///|
+/// Appends a single raw byte without a length prefix.
 pub fn Encoder::write_byte(self : Encoder, b : Byte) -> Unit {
   self.buf.write_byte(b)
 }
 
 ///|
+/// Appends raw bytes without writing a length prefix.
 pub fn Encoder::write_raw_bytes(self : Encoder, data : Bytes) -> Unit {
   self.buf.write_bytesview(data)
 }
 
 ///|
+/// Encodes an Avro boolean as a single byte: `0x01` for true and `0x00` for false.
 pub fn Encoder::write_bool(self : Encoder, v : Bool) -> Unit {
   self.buf.write_byte(if v { b'\x01' } else { b'\x00' })
 }
 
 ///|
+/// Encodes a 32-bit integer using Avro zigzag encoding and a base-128 varint.
 pub fn Encoder::write_int(self : Encoder, v : Int32) -> Unit {
   let u = v.reinterpret_as_uint()
   let shifted = (u << 1) ^ (v >> 31).reinterpret_as_uint()
@@ -65,6 +73,7 @@ pub fn Encoder::write_int(self : Encoder, v : Int32) -> Unit {
 }
 
 ///|
+/// Encodes a 64-bit integer using Avro zigzag encoding and a base-128 varint.
 pub fn Encoder::write_long(self : Encoder, v : Int64) -> Unit {
   let u = v.reinterpret_as_uint64()
   let shifted = (u << 1) ^ (v >> 63).reinterpret_as_uint64()
@@ -77,6 +86,7 @@ pub fn Encoder::write_long(self : Encoder, v : Int64) -> Unit {
 }
 
 ///|
+/// Encodes a 32-bit IEEE 754 floating-point value as four little-endian bytes.
 pub fn Encoder::write_float(self : Encoder, v : Float) -> Unit {
   let bits = v.reinterpret_as_uint()
   self.buf.write_byte((bits & 0xFFU).to_byte())
@@ -86,6 +96,7 @@ pub fn Encoder::write_float(self : Encoder, v : Float) -> Unit {
 }
 
 ///|
+/// Encodes a 64-bit IEEE 754 floating-point value as eight little-endian bytes.
 pub fn Encoder::write_double(self : Encoder, v : Double) -> Unit {
   let bits = v.reinterpret_as_uint64()
   for i in 0..<8 {
@@ -94,18 +105,21 @@ pub fn Encoder::write_double(self : Encoder, v : Double) -> Unit {
 }
 
 ///|
+/// Encodes Avro bytes as a length prefix followed by the byte contents.
 pub fn Encoder::write_bytes(self : Encoder, v : Bytes) -> Unit {
   self.write_long(v.length().to_int64())
   self.buf.write_bytesview(v)
 }
 
 ///|
+/// Encodes a string as length-prefixed UTF-8 bytes.
 pub fn Encoder::write_string(self : Encoder, v : String) -> Unit {
   let utf8 = @utf8.encode(v)
   self.write_bytes(utf8)
 }
 
 ///|
+/// Encodes an Avro fixed value by writing its bytes directly, without a length prefix.
 pub fn Encoder::write_fixed(self : Encoder, v : Bytes) -> Unit {
   self.buf.write_bytesview(v)
 }
@@ -118,21 +132,25 @@ pub struct Decoder {
 }
 
 ///|
+/// Creates a decoder positioned at the beginning of `data`.
 pub fn Decoder::new(data : Bytes) -> Decoder {
   { data, pos: 0, }
 }
 
 ///|
+/// Returns the current zero-based byte offset in the input.
 pub fn Decoder::position(self : Decoder) -> Int32 {
   self.pos
 }
 
 ///|
+/// Returns the number of unread bytes remaining in the input.
 pub fn Decoder::remaining(self : Decoder) -> Int32 {
   self.data.length() - self.pos
 }
 
 ///|
+/// Raises `TrailingBytes` if any unread bytes remain.
 pub fn Decoder::ensure_eof(self : Decoder) -> Unit raise CodecError {
   let rem = self.remaining()
   if rem != 0 {
@@ -141,11 +159,13 @@ pub fn Decoder::ensure_eof(self : Decoder) -> Unit raise CodecError {
 }
 
 ///|
+/// Decodes an Avro null value without consuming any bytes.
 pub fn Decoder::read_null(self : Decoder) -> Unit {
   ignore(self)
 }
 
 ///|
+/// Reads a single raw byte, or raises `UnexpectedEof` if the input is exhausted.
 pub fn Decoder::read_byte(self : Decoder) -> Byte raise CodecError {
   if self.pos >= self.data.length() {
     raise UnexpectedEof("expected 1 byte")
@@ -156,6 +176,7 @@ pub fn Decoder::read_byte(self : Decoder) -> Byte raise CodecError {
 }
 
 ///|
+/// Reads an Avro boolean, raising `InvalidBoolean` for any byte other than `0x00` or `0x01`.
 pub fn Decoder::read_bool(self : Decoder) -> Bool raise CodecError {
   let b = self.read_byte()
   if b == b'\x00' {
@@ -168,6 +189,7 @@ pub fn Decoder::read_bool(self : Decoder) -> Bool raise CodecError {
 }
 
 ///|
+/// Reads a zigzag-encoded 32-bit integer from a varint of at most five bytes.
 pub fn Decoder::read_int(self : Decoder) -> Int32 raise CodecError {
   let mut result = 0U
   let mut shift = 0
@@ -190,6 +212,7 @@ pub fn Decoder::read_int(self : Decoder) -> Int32 raise CodecError {
 }
 
 ///|
+/// Reads a zigzag-encoded 64-bit integer from a varint of at most ten bytes.
 pub fn Decoder::read_long(self : Decoder) -> Int64 raise CodecError {
   let mut result = 0UL
   let mut shift = 0
@@ -212,6 +235,7 @@ pub fn Decoder::read_long(self : Decoder) -> Int64 raise CodecError {
 }
 
 ///|
+/// Reads a 32-bit IEEE 754 floating-point value from four little-endian bytes.
 pub fn Decoder::read_float(self : Decoder) -> Float raise CodecError {
   if self.remaining() < 4 {
     raise UnexpectedEof("expected 4 bytes for float")
@@ -226,6 +250,7 @@ pub fn Decoder::read_float(self : Decoder) -> Float raise CodecError {
 }
 
 ///|
+/// Reads a 64-bit IEEE 754 floating-point value from eight little-endian bytes.
 pub fn Decoder::read_double(self : Decoder) -> Double raise CodecError {
   if self.remaining() < 8 {
     raise UnexpectedEof("expected 8 bytes for double")
@@ -239,6 +264,7 @@ pub fn Decoder::read_double(self : Decoder) -> Double raise CodecError {
 }
 
 ///|
+/// Reads exactly `size` raw bytes without consuming a length prefix; `size` must be non-negative.
 pub fn Decoder::read_fixed(
   self : Decoder,
   size : Int32,
@@ -255,6 +281,7 @@ pub fn Decoder::read_fixed(
 }
 
 ///|
+/// Reads a length-prefixed Avro bytes value, rejecting negative, oversized, or truncated lengths.
 pub fn Decoder::read_bytes(self : Decoder) -> Bytes raise CodecError {
   let len64 = self.read_long()
   if len64 < 0L {
@@ -267,6 +294,7 @@ pub fn Decoder::read_bytes(self : Decoder) -> Bytes raise CodecError {
 }
 
 ///|
+/// Reads a length-prefixed string and raises `InvalidUtf8` if its contents are not valid UTF-8.
 pub fn Decoder::read_string(self : Decoder) -> String raise CodecError {
   let raw = self.read_bytes()
   @utf8.decode(raw) catch {
@@ -275,6 +303,8 @@ pub fn Decoder::read_string(self : Decoder) -> String raise CodecError {
 }
 
 ///|
+/// Advances the decoder by `count` bytes without returning them.
+/// Raises an error if `count` is negative or exceeds the remaining input.
 pub fn Decoder::skip_bytes(
   self : Decoder,
   count : Int32,
